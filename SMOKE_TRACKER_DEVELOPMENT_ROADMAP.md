@@ -1,0 +1,637 @@
+# Smoke Tracker — Detailed Development Roadmap
+
+This document turns the product specification in [`SMOKE_TRACKER_PROJECT.md`](./SMOKE_TRACKER_PROJECT.md) into an implementation-ready work breakdown. Work is organized by phase, with concrete tasks, dependencies, and acceptance criteria.
+
+## 1. How to Use This Roadmap
+
+- Complete phases in order where dependencies require it.
+- Tasks inside a phase can be split into issues or cards using the task IDs below.
+- A task is complete only when its acceptance criteria are met and the relevant tests pass.
+- Do not put credentials, service-role keys, or database passwords into source control.
+- Treat the database as the authority for access control, pack inventory, and saved records.
+- Keep each phase deployable where possible; use feature flags or hide unfinished routes rather than exposing incomplete features.
+
+## 2. Product Decisions to Confirm Before Implementation
+
+These decisions affect the database and user experience. Use the recommended MVP choices unless the product owner decides otherwise.
+
+| Decision | Recommended MVP behavior |
+|---|---|
+| App platform | Decide before Phase 1: use PWA if foreground alerts are sufficient; choose Expo if closed-app Coffee/Turbo alerts are a launch requirement |
+| Account requirement | Require sign-in to save cloud data |
+| Admin setup | Promote the initial admin through a controlled database operation, never public signup |
+| Brand selection | A shared brand can be logged directly without creating or consuming a personal inventory pack |
+| Pack switching | Let the user select any active pack; do not silently finish another pack |
+| Empty pack | Reject logging against an empty/finished pack and offer to buy or select another |
+| Turbo threshold | Trigger when the configured threshold is reached, such as the third cigarette in the configured window |
+| Turbo cooldown | Cooldown changes the displayed mode and notification state; it never blocks logging |
+| Wallet | Include top-ups; balance equals top-ups minus pack purchases, and purchases cannot exceed available balance |
+| Offline logging | MVP shows a clear offline error; do not claim a log was saved before server confirmation |
+| Notifications | PWA notifications are best-effort; Expo is preferred if alerts must fire with the app closed |
+| Time zone | Store timestamps in UTC and group/report by each profile's validated IANA time zone (default `Africa/Tunis`) |
+
+## 3. Release Milestones
+
+### Milestone A — Foundation
+
+App boots, deploys to a test URL, has working authentication, and enforces user isolation.
+
+### Milestone B — Tracking MVP
+
+Users can buy/select packs, log cigarettes, see inventory, and view basic totals.
+
+### Milestone C — Complete Feature MVP
+
+Brand administration, spending statistics, Coffee Mode, Turbo Mode, and notifications are available.
+
+### Milestone D — Public Release
+
+PWA installability, responsive behavior, accessibility, security checks, support documentation, and production monitoring are complete.
+
+## 4. Phase 0 — Product and UX Definition
+
+### Tasks
+
+- [ ] **P0-01: Confirm MVP scope**
+  - Review the product decisions in section 2.
+  - Separate required launch features from later enhancements.
+  - Explicitly defer Google login and robust offline synchronization unless required.
+- [ ] **P0-02: Map user journeys**
+  - Sign up, verify email, log in, reset password, and log out.
+  - Buy a pack, select an active pack, log a cigarette, and handle an empty pack.
+  - Review spending and cigarette statistics.
+  - Start, pause, resume, reset, and stop Coffee Mode.
+  - Configure Turbo Mode, receive a warning, and see cooldown status.
+  - Admin creates, edits, and removes a shared brand.
+- [ ] **P0-03: Define wireframes**
+  - Main dashboard.
+  - Login, signup, and reset-password pages.
+  - Pack list and buy-pack form.
+  - Statistics dashboard.
+  - Coffee and Turbo screens/settings.
+  - Brand management screen.
+  - Loading, empty, offline, permission-denied, and error states.
+- [ ] **P0-04: Define accessibility and responsive rules**
+  - Support phone, tablet, and desktop breakpoints.
+  - Make primary actions usable by keyboard and screen readers.
+  - Do not use color alone to communicate Turbo or timer state.
+  - Establish minimum text contrast and touch-target sizes.
+- [ ] **P0-05: Create acceptance examples**
+  - Write examples for date boundaries, pack depletion, Turbo thresholds, and money calculations.
+  - Confirm whether weekly reporting begins Monday or Sunday.
+- [ ] **P0-06: Decide notification/platform requirement**
+  - If closed-app alerts are mandatory, choose Expo before building the frontend and test its local-notification behavior on target phones.
+  - Otherwise choose PWA and document that browser scheduling/background execution is not guaranteed.
+
+### Exit criteria
+
+- MVP behaviors are unambiguous.
+- Wireframes cover all launch routes and non-happy states.
+- Product owner has accepted the weekly boundary, time-zone behavior, and Turbo threshold rule.
+
+## 5. Phase 1 — Repository and App Foundation
+
+### Tasks
+
+- [ ] **P1-01: Create the frontend project**
+  - Scaffold React, Vite, and TypeScript for the PWA choice, or Expo React Native and TypeScript for the native-app choice.
+  - Enable strict TypeScript checks in either client.
+  - Add scripts for development, build, lint, formatting, and tests.
+- [ ] **P1-02: Add core dependencies**
+  - Add React Router for PWA or Expo Router for Expo.
+  - Add Supabase JavaScript client.
+  - Add React Query for server state.
+  - Add styling system and chart package only when their screens are implemented.
+- [ ] **P1-03: Establish source structure**
+  - Add `src/app`, `src/components`, `src/features`, `src/lib`, `src/types`, and `src/styles`.
+  - Keep feature-specific UI, queries, and services close to their feature.
+- [ ] **P1-04: Add environment configuration**
+  - Add `.env.example` with public frontend variables only.
+  - Ignore local `.env` files.
+  - Validate required environment variables at startup and show a useful configuration error.
+- [ ] **P1-05: Add quality gates**
+  - Configure lint, format, TypeScript, unit test, and production build checks.
+  - Add a CI workflow that runs these checks on proposed changes.
+- [ ] **P1-06: Create application shell**
+  - Add route layout, header, navigation, content container, and responsive navigation.
+  - Add consistent loading, empty, and error components.
+- [ ] **P1-07: Establish design tokens**
+  - Define typography, spacing, colors, focus indicators, surfaces, and semantic colors.
+  - Support a readable dark theme and a light theme if both are in scope.
+
+### Exit criteria
+
+- A clean checkout can install dependencies and run the app.
+- CI passes on a minimal app.
+- The app displays a responsive shell without runtime errors.
+
+## 6. Phase 2 — Supabase and Database Foundation
+
+### Tasks
+
+- [ ] **P2-01: Create Supabase environments**
+  - Create separate development/test and production projects.
+  - Set allowed redirect URLs for each environment.
+  - Enable email/password authentication and choose the email verification policy.
+- [ ] **P2-02: Create versioned migrations**
+  - Put schema changes in `supabase/migrations`.
+  - Add tables for profiles, brands, packs, smoke logs, purchases, wallet entries, Coffee timers, and Turbo events.
+  - Add profile `timezone`, smoke-log `request_id`, and a unique `(user_id, request_id)` constraint.
+  - Add foreign keys, unique constraints, non-negative checks, and timestamp defaults.
+- [ ] **P2-03: Add profile initialization**
+  - Create a profile for each new authenticated user.
+  - Ensure failed profile creation does not leave a partially usable account.
+  - Do not allow users to assign themselves admin status.
+- [ ] **P2-04: Enable RLS on every user-data table**
+  - Users can read only their own private records and modify only their own editable profile settings.
+  - Users can read the shared brand catalog.
+  - Only admins can create, edit, or delete shared brands.
+  - Ensure all foreign-key relationships cannot be used to reference another user's records.
+  - Use select-only client policies for inventory, logs, purchases, wallet entries, timers, and Turbo events; route sensitive writes through validated RPCs.
+  - Grant profile updates only on user-editable columns; clients must never update `is_admin`.
+  - Implement an `is_admin()` security-definer helper with a fixed search path to avoid recursive profile RLS checks.
+- [ ] **P2-05: Add supporting indexes**
+  - Index user ID and timestamp for smoke logs, purchases, timers, and Turbo events.
+  - Index active packs by user and status.
+  - Index brand names for catalog lookup.
+- [ ] **P2-06: Generate and maintain database types**
+  - Generate TypeScript types from the Supabase schema.
+  - Include generated types in the application without editing generated output by hand.
+- [ ] **P2-07: Test RLS with at least two users**
+  - Confirm user A cannot read, update, or delete user B's records.
+  - Confirm a non-admin cannot mutate brands.
+  - Confirm an admin can manage brands but cannot read other users' private data.
+  - Test anonymous access and signed-out behavior.
+- [ ] **P2-08: Review database functions**
+  - Use least privilege and a fixed safe `search_path` where applicable.
+  - Avoid recursive policy evaluation.
+  - Revoke unnecessary execution privileges.
+  - Validate behavior in a local or non-production Supabase environment.
+- [ ] **P2-09: Bootstrap the first admin**
+  - Create the initial account normally.
+  - Promote it manually in the Supabase SQL editor: `update public.profiles set is_admin = true where id = '<your-user-id>';`
+  - Never add public signup or client functionality that sets admin status.
+
+### Exit criteria
+
+- Migrations can create the complete initial schema from an empty project.
+- RLS tests pass for owner, non-owner, admin, and anonymous roles.
+- No frontend secret beyond the public Supabase URL and anon key is required.
+
+## 7. Phase 3 — Authentication and Account Lifecycle
+
+### Tasks
+
+- [ ] **P3-01: Implement signup**
+  - Validate email and password.
+  - Display clear errors for invalid input, duplicate account, and network failures.
+  - Show email verification guidance if confirmation is enabled.
+- [ ] **P3-02: Implement login**
+  - Persist Supabase session using the supported client behavior.
+  - Handle invalid credentials and locked/unverified account states.
+- [ ] **P3-03: Implement session restoration**
+  - Restore the session on reload.
+  - Handle expired sessions and token refresh.
+  - Avoid rendering protected data before the session state is resolved.
+- [ ] **P3-04: Protect routes**
+  - Redirect signed-out visitors to login.
+  - Return users to their intended route after login when safe.
+  - Restrict admin routes using server-derived profile role and RLS.
+- [ ] **P3-05: Implement password reset**
+  - Request reset email.
+  - Handle callback route and password update.
+  - Display success and failure states without exposing account-existence details unnecessarily.
+- [ ] **P3-06: Implement logout**
+  - End the session.
+  - Clear cached private query data.
+  - Return to the public login route.
+- [ ] **P3-07: Add auth tests**
+  - Signup, login, reset, logout, session restoration, and protected-route behavior.
+
+### Exit criteria
+
+- A user can create an account, authenticate, recover access, and log out.
+- Private data is not rendered across user switches or stale cached sessions.
+
+## 8. Phase 4 — Shared Brands and Admin
+
+### Tasks
+
+- [ ] **P4-01: Build shared brand read experience**
+  - Display brand name, reference price when available, and pack size.
+  - Add loading, empty, and search states.
+- [ ] **P4-02: Build admin brand list**
+  - Display current brands and relevant pack-size/price details.
+  - Confirm before destructive deletion.
+- [ ] **P4-03: Build create and edit forms**
+  - Validate unique name, positive pack size, and non-negative optional price.
+  - Show database constraint errors in a human-readable way.
+- [ ] **P4-04: Define brand deletion behavior**
+  - Preserve historical data when a brand is no longer available.
+  - Prefer archive/soft-delete if existing packs and logs need a stable brand reference.
+  - Do not cascade-delete user logs or purchases when removing a brand.
+- [ ] **P4-05: Define direct brand logging**
+  - Let the user select an admin brand as a smoke source without creating a hidden pack.
+  - Store the brand on the smoke log; leave personal pack inventory unchanged.
+- [ ] **P4-06: Test role boundaries**
+  - Hide admin navigation for non-admins as a UX measure.
+  - Confirm RLS still rejects non-admin mutations even when requests are made directly.
+
+### Exit criteria
+
+- All signed-in users can read brands.
+- Only authorized admins can manage them.
+- Historical user activity remains intact after catalog changes.
+
+## 9. Phase 5 — Packs and Purchases
+
+### Tasks
+
+- [ ] **P5-01: Build pack list**
+  - Show active and finished packs separately.
+  - Show brand, remaining/initial cigarettes, purchase date, and paid price where available.
+  - Allow a user to select an active pack for the dashboard.
+- [ ] **P5-02: Build buy-pack form**
+  - Select a shared brand or enter a custom brand if custom brands are in scope.
+  - Use brand pack size as a default while allowing an explicit quantity if product rules permit.
+  - Enter and validate actual price paid.
+- [ ] **P5-03: Build wallet top-up flow**
+  - Let a user add a positive amount and show the ledger and available balance.
+  - Top-ups are append-only credits; clients cannot directly insert or edit ledger rows.
+- [ ] **P5-04: Implement atomic purchase operation**
+  - Create the purchase, new pack, and matching wallet debit in one database transaction/RPC.
+  - Lock the user's profile row before checking balance so concurrent purchases cannot overspend.
+  - Reject purchases above the available balance.
+  - Accept an idempotency request ID and return the prior result on retries.
+  - Associate the selected brand and actual paid amount.
+  - Return the created pack and purchase record.
+- [ ] **P5-05: Implement pack switching**
+  - Let users select an active pack.
+  - Persist the selection per user if needed.
+  - Never decrement a pack different from the one the user confirmed.
+- [ ] **P5-06: Handle finished packs**
+  - Prevent remaining count from going below zero.
+  - Mark a pack finished when the last cigarette is consumed.
+  - Show a clear prompt to select or buy another pack.
+- [ ] **P5-07: Add pack, wallet, and purchase tests**
+  - Test top-up, sufficient/insufficient balance, concurrent purchases, invalid price, and ownership boundaries.
+  - Verify purchase, wallet debit, and pack creation cannot diverge on a failed operation or retry.
+
+### Exit criteria
+
+- Pack inventory and purchase history are consistent after refresh.
+- A user cannot create or consume another user's packs.
+- Pack count cannot become negative, including concurrent requests.
+
+## 10. Phase 6 — Smoke Logging and Dashboard
+
+### Tasks
+
+- [ ] **P6-01: Build dashboard**
+  - Show today's total, time since last smoke, active pack remaining, and current mode.
+  - Show a clear empty state before the first log or pack purchase.
+- [ ] **P6-02: Build the smoke action**
+  - Let the user select either an owned active pack or a shared admin brand.
+  - Decrement inventory only for an owned pack; direct brand logs do not consume a pack.
+  - Disable the action while pending and add a short debounce for accidental double taps.
+  - Keep the action accessible by keyboard and touch.
+- [ ] **P6-03: Implement transactional smoke RPC**
+  - Accept a request ID and exactly one source: owned `pack_id` or valid shared `brand_id`.
+  - Verify authentication and pack ownership for pack-based logs.
+  - Lock the user's profile row and active pack row before changing state.
+  - Reject finished or empty packs; do not mutate inventory for brand-based logs.
+  - Insert the smoke log atomically with correct `source_type`, `brand_id`, and `is_turbo`.
+  - Trigger Turbo at `window_count >= configured_limit` and create an event only if no unexpired active cooldown exists.
+  - Return the authoritative updated pack and log.
+- [ ] **P6-04: Add idempotency protection**
+  - Generate one request ID per user-confirmed action.
+  - Enforce uniqueness on `(user_id, request_id)` so retries cannot create duplicate logs or decrement a pack twice.
+- [ ] **P6-05: Connect the UI to server state**
+  - Update dashboard only from confirmed server responses.
+  - Invalidate or update today's totals, pack details, and latest-log queries.
+  - Show retryable errors without pretending the action succeeded.
+- [ ] **P6-06: Implement historical log list**
+  - Show date/time, brand, and pack.
+  - Paginate or limit requests to avoid loading unlimited history.
+- [ ] **P6-07: Test smoke behavior**
+  - Test successful log, no active pack, finished pack, concurrent tap, retry, and ownership rejection.
+
+### Exit criteria
+
+- A confirmed action creates exactly one log and decrements exactly one owned pack.
+- Failed requests do not show success or change authoritative counts.
+- Dashboard counters match database results after refresh.
+
+## 11. Phase 7 — Statistics and Spending
+
+### Tasks
+
+- [ ] **P7-01: Define period boundaries**
+  - Decide local-day, week-start, month, and selected time-zone behavior.
+  - Test daylight-saving transitions.
+- [ ] **P7-02: Implement cigarette summaries**
+  - Today, current week, current month, all-time, and average per day.
+  - Define denominator behavior for days with no logs.
+- [ ] **P7-03: Implement spending summaries**
+  - Today, current week, current month, and all-time purchase totals.
+  - Count only saved purchases; do not infer purchase cost from the current brand price.
+- [ ] **P7-04: Implement wallet balance**
+  - Calculate credits minus purchase debits from the append-only ledger.
+  - Display available balance separately from spending totals.
+- [ ] **P7-05: Implement cost metrics**
+  - Define cost per cigarette and behavior when there are purchases but no logs, or logs but no known purchase price.
+  - Label estimates clearly.
+- [ ] **P7-06: Build charts**
+  - Daily cigarette bar chart.
+  - Monthly trend chart.
+  - Busiest hours chart.
+  - Accessible text/table alternative for chart values.
+- [ ] **P7-07: Optimize summary queries**
+  - Use bounded date ranges and indexes.
+  - Group local calendar days by `(smoked_at at time zone profiles.timezone)::date`.
+  - Use `security_invoker = true` for private-data views, or explicitly user-scoped authenticated RPCs.
+  - Enforce user scoping in RLS and query parameters.
+- [ ] **P7-08: Test statistics**
+  - Include empty data, period boundary, time-zone, and high-volume cases.
+
+### Exit criteria
+
+- Displayed figures match independently calculated fixture data.
+- Period boundaries are consistent across dashboard, charts, and spending screens.
+- No query exposes another user's data.
+
+## 12. Phase 8 — Coffee Mode
+
+### Tasks
+
+- [ ] **P8-01: Define timer state machine**
+  - Specify valid transitions among active, paused, stopped, and completed.
+  - On pause, save `paused_at` and the remaining duration.
+  - On resume, set `ends_at = now() + saved_remaining_duration`; do not continue using the stale pre-pause deadline.
+  - For count timers, reset the smoke-count baseline on resume so paused cigarettes are not included.
+- [ ] **P8-02: Build timer setup**
+  - Support time-based and count-based rules.
+  - Validate positive interval/count values.
+  - Add optional named presets.
+- [ ] **P8-03: Persist timer state**
+  - Save the active rule and start/end timestamps in Supabase.
+  - Save the cigarette baseline for count-based rules.
+  - Ensure each user has only the intended number of active timers.
+- [ ] **P8-04: Build timer display and controls**
+  - Display remaining time or count progress.
+  - Implement pause, resume, reset, and stop.
+  - Recalculate from timestamps after reload instead of relying on an in-memory interval.
+- [ ] **P8-05: Trigger alerts**
+  - Alert when the rule is met while the app is active.
+  - Reconcile timer state on app focus and after session restoration.
+  - Explain notification permission and unsupported background behavior.
+- [ ] **P8-06: Test timer correctness**
+  - Test reload, pause/resume, timer expiry, count threshold, duplicate alert prevention, and time-zone changes.
+
+### Exit criteria
+
+- Timer state survives reload and is calculated from persisted timestamps.
+- The app does not promise a background notification capability that the platform cannot provide.
+
+## 13. Phase 9 — Turbo Mode
+
+### Tasks
+
+- [ ] **P9-01: Build Turbo settings**
+  - Configure cigarettes per window, window duration, and cooldown duration.
+  - Validate all values and explain threshold semantics.
+- [ ] **P9-02: Implement server-side evaluation**
+  - Evaluate after a confirmed smoke log.
+  - Use the user's configured rolling window.
+  - Trigger when count is greater than or equal to the configured threshold.
+  - Store a Turbo event and cooldown end timestamp only when no unexpired event exists.
+  - Serialize per-user evaluation to prevent concurrent logs from creating duplicate active events.
+  - Set the log's `is_turbo` snapshot for an already active or newly triggered event.
+- [ ] **P9-03: Build Turbo status UI**
+  - Show current window count, configured threshold, and cooldown remaining.
+  - Use text/icon plus color to convey status.
+  - Allow cigarette logging during cooldown.
+- [ ] **P9-04: Implement event completion**
+  - Derive active status from `cooldown_ends_at > now()` on read; no scheduled job is required.
+  - Preserve event rows for history without a mutable `completed` flag.
+- [ ] **P9-05: Implement warning**
+  - Show an in-app warning on trigger.
+  - Schedule or display a notification only where platform support is available.
+  - Keep warning language factual and non-judgmental.
+- [ ] **P9-06: Test threshold and cooldown**
+  - Test below, exactly at, and above threshold.
+  - Test events on both sides of the rolling-window boundary.
+  - Test repeated requests, cooldown expiry, and continued logging during cooldown.
+
+### Exit criteria
+
+- Turbo logic is server-consistent and does not lose smoke logs.
+- A Turbo warning never prevents honest tracking.
+- The displayed active state is derived from the saved cooldown timestamp.
+
+## 14. Phase 10 — Notifications and Client Platform
+
+Complete the applicable branch for the platform chosen in Phase 0. Do not implement PWA-only service-worker tasks for an Expo-only release.
+
+### Tasks
+
+- [ ] **P10-01: Add PWA manifest**
+  - Set app name, short name, icons, theme colors, and standalone display mode.
+- [ ] **P10-02: Add service worker**
+  - Cache only versioned static assets and app shell.
+  - Define cache upgrade and cleanup behavior.
+  - Do not cache authenticated API responses in a way that can leak between accounts.
+- [ ] **P10-03: Add install UX**
+  - Explain installation where supported.
+  - Handle browsers that do not expose an install prompt.
+- [ ] **P10-04: Add notification permission flow**
+  - Ask only after the user enables alerts.
+  - Explain how to change permission in browser settings.
+  - Handle denied and unsupported states.
+- [ ] **P10-05: Test target devices**
+  - Test install, update, offline shell, and notifications on current Android and iOS browsers.
+  - Document platform limitations and fallback behavior.
+- [ ] **P10-06: Define native-app decision**
+  - This is a Phase 0 decision gate, not a late migration: if closed-app alerts are required, implement Expo and its scheduled local notifications; otherwise implement the PWA limitations and fallbacks above.
+
+### Exit criteria
+
+- PWA can be installed from supported browsers over HTTPS.
+- Service worker does not expose private cached content across users.
+- Notification UX accurately describes real platform support.
+
+## 15. Phase 11 — Quality, Privacy, and Release Readiness
+
+### Tasks
+
+- [ ] **P11-01: Unit tests**
+  - Date boundaries, statistics, pack math, Turbo thresholds, timer state, and formatting.
+- [ ] **P11-02: Database integration tests**
+  - Migrations, RLS, RPC atomicity, idempotency, and role permissions.
+- [ ] **P11-03: End-to-end tests**
+  - Signup/login, buy pack, smoke log, stats, timer, admin brand management, and logout.
+- [ ] **P11-04: Accessibility review**
+  - Keyboard navigation, focus handling, labels, contrast, screen-reader announcements, and chart alternatives.
+- [ ] **P11-05: Responsive and browser testing**
+  - Small mobile, large mobile, tablet, and desktop.
+  - Current Chrome, Safari, Firefox, and Edge as supported.
+- [ ] **P11-06: Security review**
+  - Check every table's RLS and every RPC's privilege model.
+  - Confirm no service-role key or private secret is bundled.
+  - Test direct API calls as anonymous, ordinary, and admin users.
+  - Review logging to ensure personal data and tokens are not recorded.
+- [ ] **P11-07: Privacy and account lifecycle**
+  - Publish a privacy notice explaining stored data and purpose.
+  - Define account deletion and export behavior.
+  - Ensure deletion removes or anonymizes records according to the chosen retention policy.
+- [ ] **P11-08: Error handling**
+  - Add a user-visible error boundary.
+  - Capture non-sensitive error telemetry if enabled.
+  - Provide recovery guidance for common authentication/network errors.
+- [ ] **P11-09: Performance**
+  - Check initial bundle size and route loading.
+  - Paginate historical logs.
+  - Check database query plans for dashboard and statistics queries.
+- [ ] **P11-10: Release checklist**
+  - Verify production environment variables and redirect URLs.
+  - Apply migrations to production.
+  - Confirm backup and restore plan.
+  - Smoke-test registration, logging, purchase, and RLS on production.
+
+### Exit criteria
+
+- Critical user journeys pass automated and manual checks.
+- RLS and secret-handling checks pass.
+- Known platform limitations and data-retention behavior are documented.
+
+## 16. Phase 12 — Deployment and Operations
+
+### Tasks
+
+- [ ] **P12-01: Configure hosting**
+  - Set production environment variables in the hosting dashboard.
+  - Configure SPA fallback routing.
+  - Enforce HTTPS and canonical URL.
+- [ ] **P12-02: Configure CI/CD**
+  - Run lint, type-check, tests, and build for every proposed change.
+  - Deploy preview builds for review.
+  - Restrict production deployment to the protected release branch.
+- [ ] **P12-03: Configure Supabase production**
+  - Apply reviewed migrations.
+  - Set Auth URL configuration and allowed redirect URLs.
+  - Set appropriate resource and abuse limits.
+- [ ] **P12-04: Add operational monitoring**
+  - Monitor application availability, frontend errors, and Supabase health.
+  - Avoid logging passwords, tokens, or unnecessary personal data.
+- [ ] **P12-05: Prepare support runbook**
+  - Document deployment rollback, migration recovery, account support, and incident contact.
+- [ ] **P12-06: Run launch smoke test**
+  - Create a test account.
+  - Verify email/auth, create a pack, log a cigarette, inspect stats, test timer, and log out.
+  - Verify a second account cannot access the first account's records.
+
+### Exit criteria
+
+- Production deployment succeeds from the documented release process.
+- Monitoring and rollback procedures are available.
+- Cross-account isolation has been retested against production configuration.
+
+## 17. Phase 13 — Post-MVP Enhancements
+
+Only start these after the MVP milestones are stable and user feedback supports the work.
+
+- [ ] **P13-01: Expo mobile application**
+  - Use this only if PWA was selected for MVP and native capabilities are later needed; if closed-app alerts are launch-critical, Expo belongs in Phase 1.
+  - Add native navigation and local notification scheduling.
+  - Validate Android and iOS behavior independently.
+- [ ] **P13-02: Web Push**
+  - Add subscription storage, unsubscribe handling, and secure server-side delivery.
+  - Support permission revocation and expired subscriptions.
+- [ ] **P13-03: Offline smoke queue**
+  - Add IndexedDB queue, idempotency keys, conflict handling, retry policy, and sync status UI.
+  - Never silently discard pending smoke logs.
+- [ ] **P13-04: Google sign-in**
+  - Configure OAuth provider and redirect URLs.
+  - Test account linking and existing email/password users.
+- [ ] **P13-05: Budget and top-ups**
+  - Define whether the feature means budget planning, cash balance, or both.
+  - Add a separate ledger model rather than overloading purchase records.
+- [ ] **P13-06: Data export**
+  - Provide user-owned CSV/JSON export with safe download handling.
+- [ ] **P13-07: Presets and personalization**
+  - Add saved Coffee Mode presets, dashboard settings, and optional themes.
+
+## 18. Suggested Issue/Task Board
+
+Suggested columns:
+
+1. **Backlog** — scoped but not ready.
+2. **Ready** — acceptance criteria and dependencies are clear.
+3. **In progress** — actively being implemented.
+4. **Review** — code, UX, tests, and security reviewed.
+5. **Done** — acceptance criteria pass and changes are integrated.
+
+Recommended issue title format:
+
+```text
+[P6-03] Implement atomic smoke logging RPC
+```
+
+Each issue should contain:
+
+- task ID and phase;
+- user-facing outcome;
+- implementation notes;
+- dependencies;
+- acceptance criteria;
+- tests to run;
+- security or privacy considerations, when relevant.
+
+## 19. Dependency Map
+
+```text
+Phase 0 Product/UX
+  -> Phase 1 App foundation
+  -> Phase 2 Database/RLS
+       -> Phase 3 Authentication
+       -> Phase 4 Brands/Admin
+       -> Phase 5 Packs/Purchases
+            -> Phase 6 Smoke logging/Dashboard
+                 -> Phase 7 Statistics
+                 -> Phase 8 Coffee Mode
+                 -> Phase 9 Turbo Mode
+  -> Phase 10 PWA/Notifications
+  -> Phase 11 Quality/Privacy/Release readiness
+  -> Phase 12 Deployment/Operations
+  -> Phase 13 Post-MVP enhancements
+```
+
+Some visual design and frontend scaffolding can proceed in parallel with database work, but end-to-end feature acceptance depends on the corresponding schema, RLS, and server operations being ready.
+
+## 20. Definition of Done for Every Task
+
+A task is done only when all applicable checks below are satisfied:
+
+- The requested behavior works on the intended screen and device sizes.
+- Loading, empty, validation, permission, and error states are handled.
+- Data access is protected by RLS or an equivalent server-side authorization check.
+- Database writes preserve invariants and are safe under retries/concurrent requests.
+- Types, lint, and relevant tests pass.
+- Documentation or environment examples are updated when behavior or setup changes.
+- No secrets or unrelated user data are exposed.
+
+## 21. MVP Completion Checklist
+
+- [ ] Account creation, login, password reset, and logout work.
+- [ ] Each user can only access their own packs, logs, purchases, and settings.
+- [ ] Shared brands are readable by users and writable only by admins.
+- [ ] A user can buy a pack and the purchase and pack are saved consistently.
+- [ ] A user can log a cigarette and the correct pack count is decremented exactly once.
+- [ ] Empty and finished packs cannot be decremented.
+- [ ] Dashboard and statistics match saved data.
+- [ ] Spending is based on actual recorded purchase amounts.
+- [ ] Coffee Mode persists state and reports timer/count progress correctly.
+- [ ] Turbo Mode triggers at the documented threshold and never prevents logging.
+- [ ] Notification behavior matches actual browser/device capability.
+- [ ] PWA can be installed where supported and does not leak cached private data.
+- [ ] Automated checks, security review, production smoke test, and rollback plan are complete.
