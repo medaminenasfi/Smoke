@@ -17,7 +17,7 @@ These decisions affect the database and user experience. Use the recommended MVP
 
 | Decision | Recommended MVP behavior |
 |---|---|
-| App platform | Decide before Phase 1: use PWA if foreground alerts are sufficient; choose Expo if closed-app Coffee/Turbo alerts are a launch requirement |
+| App platform | **Confirmed: Expo React Native** with scheduled local notifications for Coffee/Turbo timers |
 | Account requirement | Require sign-in to save cloud data |
 | Admin setup | Promote the initial admin through a controlled database operation, never public signup |
 | Brand selection | A shared brand can be logged directly without creating or consuming a personal inventory pack |
@@ -26,15 +26,17 @@ These decisions affect the database and user experience. Use the recommended MVP
 | Turbo threshold | Trigger when the configured threshold is reached, such as the third cigarette in the configured window |
 | Turbo cooldown | Cooldown changes the displayed mode and notification state; it never blocks logging |
 | Wallet | Include top-ups; balance equals top-ups minus pack purchases, and purchases cannot exceed available balance |
+| Insufficient wallet balance | **Confirmed: block purchase** and ask the user to add a self-recorded top-up first |
+| Week start | **Confirmed: Monday (ISO week)** |
 | Offline logging | MVP shows a clear offline error; do not claim a log was saved before server confirmation |
-| Notifications | PWA notifications are best-effort; Expo is preferred if alerts must fire with the app closed |
+| Notifications | **Confirmed Expo direction:** schedule local notifications and verify delivery on target devices |
 | Time zone | Store timestamps in UTC and group/report by each profile's validated IANA time zone (default `Africa/Tunis`) |
 
 ## 3. Release Milestones
 
 ### Milestone A — Foundation
 
-App boots, deploys to a test URL, has working authentication, and enforces user isolation.
+Expo app boots as an installable test build, has working authentication, and enforces user isolation.
 
 ### Milestone B — Tracking MVP
 
@@ -46,76 +48,73 @@ Brand administration, spending statistics, Coffee Mode, Turbo Mode, and notifica
 
 ### Milestone D — Public Release
 
-PWA installability, responsive behavior, accessibility, security checks, support documentation, and production monitoring are complete.
+Selected-client installability, responsive behavior, accessibility, security checks, support documentation, and production monitoring are complete.
 
 ## 4. Phase 0 — Product and UX Definition
 
+Detailed Phase 0 deliverables, journeys, wireframes, accessibility requirements, and acceptance examples are tracked in [`SMOKE_TRACKER_PHASE_0_PRODUCT_UX.md`](./SMOKE_TRACKER_PHASE_0_PRODUCT_UX.md). Keep this roadmap as the task tracker; use the companion document as the product/UX baseline.
+
 ### Tasks
 
-- [ ] **P0-01: Confirm MVP scope**
-  - Review the product decisions in section 2.
-  - Separate required launch features from later enhancements.
-  - Explicitly defer Google login and robust offline synchronization unless required.
-- [ ] **P0-02: Map user journeys**
-  - Sign up, verify email, log in, reset password, and log out.
-  - Buy a pack, select an active pack, log a cigarette, and handle an empty pack.
-  - Review spending and cigarette statistics.
-  - Start, pause, resume, reset, and stop Coffee Mode.
-  - Configure Turbo Mode, receive a warning, and see cooldown status.
-  - Admin creates, edits, and removes a shared brand.
-- [ ] **P0-03: Define wireframes**
-  - Main dashboard.
-  - Login, signup, and reset-password pages.
-  - Pack list and buy-pack form.
-  - Statistics dashboard.
-  - Coffee and Turbo screens/settings.
-  - Brand management screen.
-  - Loading, empty, offline, permission-denied, and error states.
-- [ ] **P0-04: Define accessibility and responsive rules**
-  - Support phone, tablet, and desktop breakpoints.
-  - Make primary actions usable by keyboard and screen readers.
-  - Do not use color alone to communicate Turbo or timer state.
-  - Establish minimum text contrast and touch-target sizes.
-- [ ] **P0-05: Create acceptance examples**
-  - Write examples for date boundaries, pack depletion, Turbo thresholds, and money calculations.
-  - Confirm whether weekly reporting begins Monday or Sunday.
-- [ ] **P0-06: Decide notification/platform requirement**
-  - If closed-app alerts are mandatory, choose Expo before building the frontend and test its local-notification behavior on target phones.
-  - Otherwise choose PWA and document that browser scheduling/background execution is not guaranteed.
+- [x] **P0-01: Confirm MVP scope**
+  - Review the MVP inclusion/defer lists and product rules in the Phase 0 companion document.
+  - Confirm the owner's scope acceptance before Phase 1.
+- [x] **P0-02: Map user journeys**
+  - Document account, dashboard, personal-pack, direct-brand, purchase/wallet, statistics, Coffee Mode, Turbo, and admin journeys in the Phase 0 companion document.
+  - Include success, failure, and recovery behavior for each critical flow.
+- [x] **P0-03: Define wireframes**
+  - Draft mobile-first text wireframes for dashboard, source picker, packs/purchase, statistics, Coffee Mode, Turbo/settings, and auth/admin screens.
+  - Represent loading, empty, offline, permission-denied, validation, and error states.
+- [x] **P0-04: Define accessibility and responsive rules**
+  - Document accessibility and responsive requirements for the Expo client in the Phase 0 companion document.
+  - Cover keyboard, screen-reader, contrast, reduced-motion, touch-target, chart alternative, and small-screen behavior.
+- [x] **P0-05: Create acceptance examples**
+  - Use the companion document's observable examples for authorization, smoke/pack, Turbo, time-zone, wallet, Coffee, and admin behavior.
+- [x] **P0-06: Decide notification/platform requirement**
+  - Owner selected Expo so local notifications can be scheduled for timer alerts; validate device behavior during implementation.
+- [x] **P0-07: Confirm wallet purchase policy**
+  - Owner selected sufficient-balance-only purchases; users self-record a top-up before buying and balances cannot go negative.
+- [x] **P0-08: Accept UX baseline**
+  - Week start is confirmed as Monday (ISO).
+  - Owner approved the Phase 0 UX baseline and proposed defaults.
+  - Week start is Monday (ISO); Expo and the sufficient-wallet rule are confirmed.
 
 ### Exit criteria
 
 - MVP behaviors are unambiguous.
 - Wireframes cover all launch routes and non-happy states.
-- Product owner has accepted the weekly boundary, time-zone behavior, and Turbo threshold rule.
+- Product owner has accepted the time-zone behavior and Turbo threshold rule.
+- Product owner has selected Monday as the week-start day.
+- Product owner has selected Expo and confirmed the insufficient-wallet purchase policy.
+- Product owner accepted scope, user journeys, and the UX baseline.
 
 ## 5. Phase 1 — Repository and App Foundation
 
 ### Tasks
 
-- [ ] **P1-01: Create the frontend project**
-  - Scaffold React, Vite, and TypeScript for the PWA choice, or Expo React Native and TypeScript for the native-app choice.
-  - Enable strict TypeScript checks in either client.
+- [x] **P1-01: Create the frontend project**
+  - Scaffold the selected Expo React Native and TypeScript client.
+  - Enable strict TypeScript checks.
   - Add scripts for development, build, lint, formatting, and tests.
-- [ ] **P1-02: Add core dependencies**
-  - Add React Router for PWA or Expo Router for Expo.
+- [x] **P1-02: Add core dependencies**
+  - Add Expo Router.
   - Add Supabase JavaScript client.
   - Add React Query for server state.
   - Add styling system and chart package only when their screens are implemented.
-- [ ] **P1-03: Establish source structure**
-  - Add `src/app`, `src/components`, `src/features`, `src/lib`, `src/types`, and `src/styles`.
+- [x] **P1-03: Establish source structure**
+  - Add `app`, `src/components`, `src/features`, `src/lib`, `src/types`, and `src/styles`.
   - Keep feature-specific UI, queries, and services close to their feature.
-- [ ] **P1-04: Add environment configuration**
-  - Add `.env.example` with public frontend variables only.
+- [x] **P1-04: Add environment configuration**
+  - Add `.env.example` with the public `EXPO_PUBLIC_` Supabase URL and anon key only.
   - Ignore local `.env` files.
   - Validate required environment variables at startup and show a useful configuration error.
-- [ ] **P1-05: Add quality gates**
+- [x] **P1-05: Add quality gates**
   - Configure lint, format, TypeScript, unit test, and production build checks.
   - Add a CI workflow that runs these checks on proposed changes.
-- [ ] **P1-06: Create application shell**
+- [x] **P1-06: Create application shell**
   - Add route layout, header, navigation, content container, and responsive navigation.
   - Add consistent loading, empty, and error components.
-- [ ] **P1-07: Establish design tokens**
+- [x] **P1-07: Establish design tokens**
   - Define typography, spacing, colors, focus indicators, surfaces, and semantic colors.
   - Support a readable dark theme and a light theme if both are in scope.
 
@@ -145,29 +144,38 @@ PWA installability, responsive behavior, accessibility, security checks, support
 - [ ] **P2-04: Enable RLS on every user-data table**
   - Users can read only their own private records and modify only their own editable profile settings.
   - Users can read the shared brand catalog.
-  - Only admins can create, edit, or delete shared brands.
+  - Only admins can create, edit, or archive shared brands.
   - Ensure all foreign-key relationships cannot be used to reference another user's records.
   - Use select-only client policies for inventory, logs, purchases, wallet entries, timers, and Turbo events; route sensitive writes through validated RPCs.
   - Grant profile updates only on user-editable columns; clients must never update `is_admin`.
   - Implement an `is_admin()` security-definer helper with a fixed search path to avoid recursive profile RLS checks.
+  - Scope the shared brand `SELECT` policy to `authenticated`; anonymous users do not need catalog access.
 - [ ] **P2-05: Add supporting indexes**
-  - Index user ID and timestamp for smoke logs, purchases, timers, and Turbo events.
-  - Index active packs by user and status.
-  - Index brand names for catalog lookup.
-- [ ] **P2-06: Generate and maintain database types**
+  - Add `(user_id, smoked_at desc)` on smoke logs for Turbo-window counts and history.
+  - Add `(user_id, purchased_at desc)` on purchases and `(user_id, cooldown_ends_at desc)` on Turbo events.
+  - Add a partial `(user_id, created_at desc) where status = 'active'` index on packs.
+  - Add `(user_id, status)` on Coffee timers and a partial unique `(user_id) where status in ('active', 'paused')` index.
+  - Keep the unique brand-name index created by the schema; do not add a duplicate index.
+- [ ] **P2-06: Maintain update timestamps**
+  - Add a shared `set_updated_at()` trigger function and attach it to profiles and brands.
+- [ ] **P2-07: Generate and maintain database types**
   - Generate TypeScript types from the Supabase schema.
   - Include generated types in the application without editing generated output by hand.
-- [ ] **P2-07: Test RLS with at least two users**
+- [ ] **P2-08: Test RLS with at least two users**
   - Confirm user A cannot read, update, or delete user B's records.
   - Confirm a non-admin cannot mutate brands.
   - Confirm an admin can manage brands but cannot read other users' private data.
   - Test anonymous access and signed-out behavior.
-- [ ] **P2-08: Review database functions**
+  - Verify anonymous callers cannot execute authenticated RPCs or read the brand catalog.
+- [ ] **P2-09: Review database functions**
   - Use least privilege and a fixed safe `search_path` where applicable.
   - Avoid recursive policy evaluation.
-  - Revoke unnecessary execution privileges.
+  - Revoke `EXECUTE` from `PUBLIC` and `anon` on every client RPC and helper, then grant only to `authenticated` as needed.
   - Validate behavior in a local or non-production Supabase environment.
-- [ ] **P2-09: Bootstrap the first admin**
+- [ ] **P2-10: Test account deletion cascades**
+  - In a development project, delete a test `auth.users` account after creating packs, logs, purchases, wallet entries, timers, and Turbo events.
+  - Verify dependent rows are removed without foreign-key errors and no other user's data is affected.
+- [ ] **P2-11: Bootstrap the first admin**
   - Create the initial account normally.
   - Promote it manually in the Supabase SQL editor: `update public.profiles set is_admin = true where id = '<your-user-id>';`
   - Never add public signup or client functionality that sets admin status.
@@ -176,6 +184,7 @@ PWA installability, responsive behavior, accessibility, security checks, support
 
 - Migrations can create the complete initial schema from an empty project.
 - RLS tests pass for owner, non-owner, admin, and anonymous roles.
+- Test account deletion removes the user's dependent data cleanly.
 - No frontend secret beyond the public Supabase URL and anon key is required.
 
 ## 7. Phase 3 — Authentication and Account Lifecycle
@@ -222,14 +231,15 @@ PWA installability, responsive behavior, accessibility, security checks, support
   - Add loading, empty, and search states.
 - [ ] **P4-02: Build admin brand list**
   - Display current brands and relevant pack-size/price details.
-  - Confirm before destructive deletion.
+  - Confirm before archiving a brand.
 - [ ] **P4-03: Build create and edit forms**
   - Validate unique name, positive pack size, and non-negative optional price.
   - Show database constraint errors in a human-readable way.
-- [ ] **P4-04: Define brand deletion behavior**
+- [ ] **P4-04: Define brand archive behavior**
   - Preserve historical data when a brand is no longer available.
-  - Prefer archive/soft-delete if existing packs and logs need a stable brand reference.
-  - Do not cascade-delete user logs or purchases when removing a brand.
+  - Set `is_active = false` instead of deleting a brand with existing references.
+  - Keep archived brands visible to admins but unavailable for new user selections.
+  - Do not cascade-delete user logs, packs, or purchases.
 - [ ] **P4-05: Define direct brand logging**
   - Let the user select an admin brand as a smoke source without creating a hidden pack.
   - Store the brand on the smoke log; leave personal pack inventory unchanged.
@@ -240,7 +250,7 @@ PWA installability, responsive behavior, accessibility, security checks, support
 ### Exit criteria
 
 - All signed-in users can read brands.
-- Only authorized admins can manage them.
+- Only authorized admins can create, edit, or archive them.
 - Historical user activity remains intact after catalog changes.
 
 ## 9. Phase 5 — Packs and Purchases
@@ -252,8 +262,8 @@ PWA installability, responsive behavior, accessibility, security checks, support
   - Show brand, remaining/initial cigarettes, purchase date, and paid price where available.
   - Allow a user to select an active pack for the dashboard.
 - [ ] **P5-02: Build buy-pack form**
-  - Select a shared brand or enter a custom brand if custom brands are in scope.
-  - Use brand pack size as a default while allowing an explicit quantity if product rules permit.
+  - Select an active shared brand and display its configured pack size.
+  - Use the brand's configured pack size for the new pack.
   - Enter and validate actual price paid.
 - [ ] **P5-03: Build wallet top-up flow**
   - Let a user add a positive amount and show the ledger and available balance.
@@ -279,7 +289,7 @@ PWA installability, responsive behavior, accessibility, security checks, support
 
 ### Exit criteria
 
-- Pack inventory and purchase history are consistent after refresh.
+- Pack inventory, purchase history, and wallet balance are consistent after refresh.
 - A user cannot create or consume another user's packs.
 - Pack count cannot become negative, including concurrent requests.
 
@@ -318,7 +328,7 @@ PWA installability, responsive behavior, accessibility, security checks, support
 
 ### Exit criteria
 
-- A confirmed action creates exactly one log and decrements exactly one owned pack.
+- A confirmed action creates exactly one log; pack-source logs decrement exactly one owned pack, while direct brand logs do not change inventory.
 - Failed requests do not show success or change authoritative counts.
 - Dashboard counters match database results after refresh.
 
@@ -327,7 +337,7 @@ PWA installability, responsive behavior, accessibility, security checks, support
 ### Tasks
 
 - [ ] **P7-01: Define period boundaries**
-  - Decide local-day, week-start, month, and selected time-zone behavior.
+  - Implement local-day, Monday-start ISO week, month, and selected time-zone behavior.
   - Test daylight-saving transitions.
 - [ ] **P7-02: Implement cigarette summaries**
   - Today, current week, current month, all-time, and average per day.
@@ -368,15 +378,17 @@ PWA installability, responsive behavior, accessibility, security checks, support
   - Specify valid transitions among active, paused, stopped, and completed.
   - On pause, save `paused_at` and the remaining duration.
   - On resume, set `ends_at = now() + saved_remaining_duration`; do not continue using the stale pre-pause deadline.
-  - For count timers, reset the smoke-count baseline on resume so paused cigarettes are not included.
+  - For count timers, save `counted_before_pause = current_total - baseline_smoke_count` on pause.
+  - On resume, set `baseline_smoke_count = current_total - counted_before_pause`, then clear `counted_before_pause` so progress before and after the pause is preserved.
 - [ ] **P8-02: Build timer setup**
   - Support time-based and count-based rules.
   - Validate positive interval/count values.
   - Add optional named presets.
 - [ ] **P8-03: Persist timer state**
   - Save the active rule and start/end timestamps in Supabase.
-  - Save the cigarette baseline for count-based rules.
-  - Ensure each user has only the intended number of active timers.
+  - Save the cigarette baseline and `counted_before_pause` for count-based rules.
+  - Enforce one active/paused timer per user with a partial unique index on `user_id`.
+  - Implement `coffee_timer_action` for start, pause, resume, reset, and stop; validate owner and legal transitions server-side.
 - [ ] **P8-04: Build timer display and controls**
   - Display remaining time or count progress.
   - Implement pause, resume, reset, and stop.
@@ -386,7 +398,7 @@ PWA installability, responsive behavior, accessibility, security checks, support
   - Reconcile timer state on app focus and after session restoration.
   - Explain notification permission and unsupported background behavior.
 - [ ] **P8-06: Test timer correctness**
-  - Test reload, pause/resume, timer expiry, count threshold, duplicate alert prevention, and time-zone changes.
+  - Test reload, pause/resume preserving pre-pause count progress, timer expiry, count threshold, duplicate alert prevention, and time-zone changes.
 
 ### Exit criteria
 
@@ -429,35 +441,38 @@ PWA installability, responsive behavior, accessibility, security checks, support
 - A Turbo warning never prevents honest tracking.
 - The displayed active state is derived from the saved cooldown timestamp.
 
-## 14. Phase 10 — Notifications and Client Platform
+## 14. Phase 10 — Expo Notifications and Client Setup
 
-Complete the applicable branch for the platform chosen in Phase 0. Do not implement PWA-only service-worker tasks for an Expo-only release.
+Expo is selected for the MVP. PWA-only tasks below are deferred and must not be treated as launch blockers.
 
 ### Tasks
 
-- [ ] **P10-01: Add PWA manifest**
+- [ ] **P10-01: Add PWA manifest (deferred; PWA only)**
   - Set app name, short name, icons, theme colors, and standalone display mode.
-- [ ] **P10-02: Add service worker**
+- [ ] **P10-02: Add service worker (deferred; PWA only)**
   - Cache only versioned static assets and app shell.
   - Define cache upgrade and cleanup behavior.
   - Do not cache authenticated API responses in a way that can leak between accounts.
 - [ ] **P10-03: Add install UX**
   - Explain installation where supported.
-  - Handle browsers that do not expose an install prompt.
-- [ ] **P10-04: Add notification permission flow**
+  - Handle browsers that do not expose an install prompt, or provide native install guidance for Expo.
+- [ ] **P10-04: Implement platform notification permissions**
   - Ask only after the user enables alerts.
-  - Explain how to change permission in browser settings.
-  - Handle denied and unsupported states.
+  - For PWA, explain browser permission settings and background limitations.
+  - For Expo, schedule local notifications for timer deadlines and reschedule after edits/reboot where supported.
+  - Handle denied, revoked, and unsupported states.
 - [ ] **P10-05: Test target devices**
-  - Test install, update, offline shell, and notifications on current Android and iOS browsers.
+  - For PWA, test install, update, offline shell, and notification behavior on target browsers.
+  - For Expo, test install and scheduled local alerts on target Android and iOS devices, including app suspension and reboot.
   - Document platform limitations and fallback behavior.
-- [ ] **P10-06: Define native-app decision**
-  - This is a Phase 0 decision gate, not a late migration: if closed-app alerts are required, implement Expo and its scheduled local notifications; otherwise implement the PWA limitations and fallbacks above.
+- [ ] **P10-06: Verify notification correctness**
+  - Prevent duplicate schedules after pause, resume, reset, logout, or timer replacement.
+  - Cancel stale scheduled alerts and reconcile them against persisted timer state.
 
 ### Exit criteria
 
-- PWA can be installed from supported browsers over HTTPS.
-- Service worker does not expose private cached content across users.
+- The selected client installs on supported target devices.
+- For PWA, the service worker does not expose private cached content across users.
 - Notification UX accurately describes real platform support.
 
 ## 15. Phase 11 — Quality, Privacy, and Release Readiness
@@ -472,9 +487,8 @@ Complete the applicable branch for the platform chosen in Phase 0. Do not implem
   - Signup/login, buy pack, smoke log, stats, timer, admin brand management, and logout.
 - [ ] **P11-04: Accessibility review**
   - Keyboard navigation, focus handling, labels, contrast, screen-reader announcements, and chart alternatives.
-- [ ] **P11-05: Responsive and browser testing**
-  - Small mobile, large mobile, tablet, and desktop.
-  - Current Chrome, Safari, Firefox, and Edge as supported.
+- [ ] **P11-05: Responsive and device testing**
+  - Test small and large phones, tablets, supported Android/iOS versions, and both portrait and landscape layouts.
 - [ ] **P11-06: Security review**
   - Check every table's RLS and every RPC's privilege model.
   - Confirm no service-role key or private secret is bundled.
@@ -509,9 +523,7 @@ Complete the applicable branch for the platform chosen in Phase 0. Do not implem
 ### Tasks
 
 - [ ] **P12-01: Configure hosting**
-  - Set production environment variables in the hosting dashboard.
-  - Configure SPA fallback routing.
-  - Enforce HTTPS and canonical URL.
+  - Configure EAS/build credentials and the chosen Android/iOS distribution path.
 - [ ] **P12-02: Configure CI/CD**
   - Run lint, type-check, tests, and build for every proposed change.
   - Deploy preview builds for review.
@@ -540,25 +552,21 @@ Complete the applicable branch for the platform chosen in Phase 0. Do not implem
 
 Only start these after the MVP milestones are stable and user feedback supports the work.
 
-- [ ] **P13-01: Expo mobile application**
-  - Use this only if PWA was selected for MVP and native capabilities are later needed; if closed-app alerts are launch-critical, Expo belongs in Phase 1.
-  - Add native navigation and local notification scheduling.
-  - Validate Android and iOS behavior independently.
-- [ ] **P13-02: Web Push**
+- [ ] **P13-01: Web client and Web Push**
+  - Consider a PWA only if user feedback supports adding a web client after the Expo MVP.
   - Add subscription storage, unsubscribe handling, and secure server-side delivery.
   - Support permission revocation and expired subscriptions.
-- [ ] **P13-03: Offline smoke queue**
-  - Add IndexedDB queue, idempotency keys, conflict handling, retry policy, and sync status UI.
+- [ ] **P13-02: Offline smoke queue**
+  - Add durable device-local storage, idempotency keys, conflict handling, retry policy, and sync status UI.
   - Never silently discard pending smoke logs.
-- [ ] **P13-04: Google sign-in**
+- [ ] **P13-03: Google sign-in**
   - Configure OAuth provider and redirect URLs.
   - Test account linking and existing email/password users.
-- [ ] **P13-05: Budget and top-ups**
-  - Define whether the feature means budget planning, cash balance, or both.
-  - Add a separate ledger model rather than overloading purchase records.
-- [ ] **P13-06: Data export**
+- [ ] **P13-04: Budget planning and payments**
+  - This is limited to budget planning or payment integrations; self-recorded wallet top-ups and purchase debits are already part of MVP.
+- [ ] **P13-05: Data export**
   - Provide user-owned CSV/JSON export with safe download handling.
-- [ ] **P13-07: Presets and personalization**
+- [ ] **P13-06: Presets and personalization**
   - Add saved Coffee Mode presets, dashboard settings, and optional themes.
 
 ## 18. Suggested Issue/Task Board
@@ -600,7 +608,7 @@ Phase 0 Product/UX
                  -> Phase 7 Statistics
                  -> Phase 8 Coffee Mode
                  -> Phase 9 Turbo Mode
-  -> Phase 10 PWA/Notifications
+  -> Phase 10 Selected client/Notifications
   -> Phase 11 Quality/Privacy/Release readiness
   -> Phase 12 Deployment/Operations
   -> Phase 13 Post-MVP enhancements
@@ -633,5 +641,5 @@ A task is done only when all applicable checks below are satisfied:
 - [ ] Coffee Mode persists state and reports timer/count progress correctly.
 - [ ] Turbo Mode triggers at the documented threshold and never prevents logging.
 - [ ] Notification behavior matches actual browser/device capability.
-- [ ] PWA can be installed where supported and does not leak cached private data.
+- [ ] The selected client can be installed; if it is a PWA, cached private data is not exposed across users.
 - [ ] Automated checks, security review, production smoke test, and rollback plan are complete.

@@ -1,0 +1,44 @@
+import { readPublicAppConfig } from '@/lib/app-config';
+
+const validEnvironment = {
+  EXPO_PUBLIC_SUPABASE_URL: 'https://smoke-tracker.supabase.co',
+  EXPO_PUBLIC_SUPABASE_ANON_KEY: 'public-anon-key',
+};
+
+describe('readPublicAppConfig', () => {
+  it('returns the configured public Supabase settings', () => {
+    expect(readPublicAppConfig(validEnvironment)).toEqual({
+      ok: true,
+      value: {
+        supabaseUrl: 'https://smoke-tracker.supabase.co',
+        supabaseAnonKey: 'public-anon-key',
+      },
+    });
+  });
+
+  it('reports the required variables when settings are missing', () => {
+    const result = readPublicAppConfig({});
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.message).toContain('EXPO_PUBLIC_SUPABASE_URL');
+      expect(result.message).toContain('EXPO_PUBLIC_SUPABASE_ANON_KEY');
+    }
+  });
+
+  it('rejects malformed or credential-bearing URLs', () => {
+    expect(
+      readPublicAppConfig({
+        ...validEnvironment,
+        EXPO_PUBLIC_SUPABASE_URL: 'not-a-url',
+      }).ok,
+    ).toBe(false);
+
+    expect(
+      readPublicAppConfig({
+        ...validEnvironment,
+        EXPO_PUBLIC_SUPABASE_URL: 'https://user:password@supabase.example',
+      }).ok,
+    ).toBe(false);
+  });
+});
