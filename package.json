@@ -23,11 +23,13 @@
     "react-native-worklets": "0.13.0"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.6.1",
     "@types/jest": "30.0.0",
     "@types/node": "^26.6.11",
     "@types/react": "~19.3.0",
     "eslint": "^9.39.5",
     "eslint-config-expo": "^58.0.4",
+    "eslint-import-resolver-typescript": "^3.10.1",
     "jest": "~30.5.2",
     "jest-expo": "~58.0.16",
     "prettier": "^3.10.1",
@@ -38,11 +40,12 @@
     "android": "expo start --android",
     "ios": "expo start --ios",
     "web": "expo start --web",
-    "lint": "eslint app src tests eslint.config.js jest.config.cjs --max-warnings=0",
-    "format": "prettier --write \"app/**/*.{ts,tsx}\" \"src/**/*.{ts,tsx}\" \"tests/**/*.ts\" \"*.json\" \"*.js\" \"*.cjs\" \".github/workflows/*.yml\"",
-    "format:check": "prettier --check \"app/**/*.{ts,tsx}\" \"src/**/*.{ts,tsx}\" \"tests/**/*.ts\" \"*.json\" \"*.js\" \"*.cjs\" \".github/workflows/*.yml\"",
+    "lint": "eslint app src tests scripts eslint.config.js jest.config.cjs --max-warnings=0",
+    "format": "prettier --write \"app/**/*.{ts,tsx}\" \"src/**/*.{ts,tsx}\" \"tests/**/*.{ts,cjs}\" \"scripts/**/*.cjs\" \"*.json\" \"*.js\" \"*.cjs\" \".github/workflows/*.yml\"",
+    "format:check": "prettier --check \"app/**/*.{ts,tsx}\" \"src/**/*.{ts,tsx}\" \"tests/**/*.{ts,cjs}\" \"scripts/**/*.cjs\" \"*.json\" \"*.js\" \"*.cjs\" \".github/workflows/*.yml\"",
     "typecheck": "tsc --noEmit",
-    "test": "jest --runInBand",
+    "test": "jest --runInBand && node tests/database-schema.test.cjs",
+    "db:types": "node scripts/generate-database-types.cjs",
     "build": "expo export --platform web"
   },
   "private": true

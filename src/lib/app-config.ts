@@ -1,12 +1,8 @@
 import 'react-native-url-polyfill/auto';
 
-export type PublicAppConfig = {
-  supabaseUrl: string;
-  supabaseAnonKey: string;
-};
+import type { PublicAppConfigResult } from '@/types/config';
 
-export type PublicAppConfigResult =
-  { ok: true; value: PublicAppConfig } | { ok: false; message: string };
+export type { PublicAppConfig, PublicAppConfigResult } from '@/types/config';
 
 type PublicEnvironment = Readonly<Record<string, string | undefined>>;
 

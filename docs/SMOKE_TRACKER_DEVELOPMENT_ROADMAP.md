@@ -120,72 +120,81 @@ Detailed Phase 0 deliverables, journeys, wireframes, accessibility requirements,
 
 ### Exit criteria
 
-- A clean checkout can install dependencies and run the app.
-- CI passes on a minimal app.
-- The app displays a responsive shell without runtime errors.
+- [x] A clean dependency install succeeds with `npm ci`, and the Expo development server starts.
+- [x] Formatting, lint, type-check, unit tests, and production web export pass locally.
+- [x] The Home, Packs, Stats, and Settings shell routes render in the web preview.
+
+The GitHub Actions workflow is configured to repeat the local checks. Its hosted run will be observable after this branch is pushed; native Android/iOS device testing is a later release-validation step.
 
 ## 6. Phase 2 — Supabase and Database Foundation
+
+### Current progress
+
+The local Supabase PostgreSQL 17 stack is running. The initial migration applies cleanly after a fresh database reset, schema lint passes, all 22 local pgTAP integration tests pass, and generated database types are wired into the client. The initial migration has also been applied to the hosted Dev and Prod projects; remote schema lint passed on both. The remote Dev pgTAP command did not return a test summary, and hosted Auth URL/provider settings have not been verified, so P2-01 remains in progress.
 
 ### Tasks
 
 - [ ] **P2-01: Create Supabase environments**
-  - Create separate development/test and production projects.
-  - Set allowed redirect URLs for each environment.
-  - Enable email/password authentication and choose the email verification policy.
-- [ ] **P2-02: Create versioned migrations**
+  - [x] Create separate development/test and production projects.
+  - [ ] Set and verify allowed redirect URLs for each environment.
+  - [ ] Enable email/password authentication and require email confirmation in each environment.
+  - [x] Apply the initial migration to both hosted projects and verify schema lint passes.
+  - [ ] Obtain a passing remote pgTAP result on the hosted Dev project.
+- [x] **P2-02: Create versioned migrations**
   - Put schema changes in `supabase/migrations`.
   - Add tables for profiles, brands, packs, smoke logs, purchases, wallet entries, Coffee timers, and Turbo events.
   - Add profile `timezone`, smoke-log `request_id`, and a unique `(user_id, request_id)` constraint.
   - Add foreign keys, unique constraints, non-negative checks, and timestamp defaults.
-- [ ] **P2-03: Add profile initialization**
+- [x] **P2-03: Add profile initialization**
   - Create a profile for each new authenticated user.
   - Ensure failed profile creation does not leave a partially usable account.
   - Do not allow users to assign themselves admin status.
-- [ ] **P2-04: Enable RLS on every user-data table**
+- [x] **P2-04: Enable RLS on every user-data table**
   - Users can read only their own private records and modify only their own editable profile settings.
   - Users can read the shared brand catalog.
   - Only admins can create, edit, or archive shared brands.
   - Ensure all foreign-key relationships cannot be used to reference another user's records.
-  - Use select-only client policies for inventory, logs, purchases, wallet entries, timers, and Turbo events; route sensitive writes through validated RPCs.
+  - Use select-only client policies for inventory, logs, purchases, wallet entries, timers, and Turbo events; keep direct writes revoked until each feature's validated RPC is implemented.
   - Grant profile updates only on user-editable columns; clients must never update `is_admin`.
   - Implement an `is_admin()` security-definer helper with a fixed search path to avoid recursive profile RLS checks.
   - Scope the shared brand `SELECT` policy to `authenticated`; anonymous users do not need catalog access.
-- [ ] **P2-05: Add supporting indexes**
+- [x] **P2-05: Add supporting indexes**
   - Add `(user_id, smoked_at desc)` on smoke logs for Turbo-window counts and history.
   - Add `(user_id, purchased_at desc)` on purchases and `(user_id, cooldown_ends_at desc)` on Turbo events.
   - Add a partial `(user_id, created_at desc) where status = 'active'` index on packs.
   - Add `(user_id, status)` on Coffee timers and a partial unique `(user_id) where status in ('active', 'paused')` index.
   - Keep the unique brand-name index created by the schema; do not add a duplicate index.
-- [ ] **P2-06: Maintain update timestamps**
+- [x] **P2-06: Maintain update timestamps**
   - Add a shared `set_updated_at()` trigger function and attach it to profiles and brands.
-- [ ] **P2-07: Generate and maintain database types**
+- [x] **P2-07: Generate and maintain database types**
   - Generate TypeScript types from the Supabase schema.
   - Include generated types in the application without editing generated output by hand.
-- [ ] **P2-08: Test RLS with at least two users**
+- [x] **P2-08: Test RLS with at least two users**
   - Confirm user A cannot read, update, or delete user B's records.
   - Confirm a non-admin cannot mutate brands.
   - Confirm an admin can manage brands but cannot read other users' private data.
   - Test anonymous access and signed-out behavior.
   - Verify anonymous callers cannot execute authenticated RPCs or read the brand catalog.
-- [ ] **P2-09: Review database functions**
+- [x] **P2-09: Review database functions**
   - Use least privilege and a fixed safe `search_path` where applicable.
   - Avoid recursive policy evaluation.
   - Revoke `EXECUTE` from `PUBLIC` and `anon` on every client RPC and helper, then grant only to `authenticated` as needed.
   - Validate behavior in a local or non-production Supabase environment.
-- [ ] **P2-10: Test account deletion cascades**
+  - Reapply this review whenever feature phases add client RPCs.
+- [x] **P2-10: Test account deletion cascades**
   - In a development project, delete a test `auth.users` account after creating packs, logs, purchases, wallet entries, timers, and Turbo events.
   - Verify dependent rows are removed without foreign-key errors and no other user's data is affected.
-- [ ] **P2-11: Bootstrap the first admin**
+- [x] **P2-11: Bootstrap the first admin**
   - Create the initial account normally.
   - Promote it manually in the Supabase SQL editor: `update public.profiles set is_admin = true where id = '<your-user-id>';`
   - Never add public signup or client functionality that sets admin status.
 
 ### Exit criteria
 
-- Migrations can create the complete initial schema from an empty project.
-- RLS tests pass for owner, non-owner, admin, and anonymous roles.
-- Test account deletion removes the user's dependent data cleanly.
-- No frontend secret beyond the public Supabase URL and anon key is required.
+- [x] Migrations can create the complete initial schema from an empty local database.
+- [x] RLS tests pass for owner, non-owner, admin, and anonymous roles.
+- [x] Test account deletion removes the user's dependent data cleanly.
+- [x] No frontend secret beyond the public Supabase URL and anon key is required.
 
 ## 7. Phase 3 — Authentication and Account Lifecycle
 

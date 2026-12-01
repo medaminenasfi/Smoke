@@ -16,6 +16,21 @@ describe('readPublicAppConfig', () => {
     });
   });
 
+  it('trims settings and normalizes a trailing URL slash', () => {
+    expect(
+      readPublicAppConfig({
+        EXPO_PUBLIC_SUPABASE_URL: ' https://smoke-tracker.supabase.co/ ',
+        EXPO_PUBLIC_SUPABASE_ANON_KEY: ' public-anon-key ',
+      }),
+    ).toEqual({
+      ok: true,
+      value: {
+        supabaseUrl: 'https://smoke-tracker.supabase.co',
+        supabaseAnonKey: 'public-anon-key',
+      },
+    });
+  });
+
   it('reports the required variables when settings are missing', () => {
     const result = readPublicAppConfig({});
 
@@ -24,6 +39,15 @@ describe('readPublicAppConfig', () => {
       expect(result.message).toContain('EXPO_PUBLIC_SUPABASE_URL');
       expect(result.message).toContain('EXPO_PUBLIC_SUPABASE_ANON_KEY');
     }
+  });
+
+  it('rejects values containing only whitespace', () => {
+    expect(
+      readPublicAppConfig({
+        EXPO_PUBLIC_SUPABASE_URL: '  ',
+        EXPO_PUBLIC_SUPABASE_ANON_KEY: '  ',
+      }).ok,
+    ).toBe(false);
   });
 
   it('rejects malformed or credential-bearing URLs', () => {
@@ -38,6 +62,13 @@ describe('readPublicAppConfig', () => {
       readPublicAppConfig({
         ...validEnvironment,
         EXPO_PUBLIC_SUPABASE_URL: 'https://user:password@supabase.example',
+      }).ok,
+    ).toBe(false);
+
+    expect(
+      readPublicAppConfig({
+        ...validEnvironment,
+        EXPO_PUBLIC_SUPABASE_URL: 'ftp://supabase.example',
       }).ok,
     ).toBe(false);
   });

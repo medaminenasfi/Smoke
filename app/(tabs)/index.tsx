@@ -1,4 +1,3 @@
-import { useRouter } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
 
 import { AppButton, AppScreen, AppText } from '@/components/common';
@@ -7,7 +6,6 @@ import { useAppColors } from '@/styles/useAppColors';
 
 export default function HomeScreen() {
   const colors = useAppColors();
-  const router = useRouter();
 
   return (
     <AppScreen
@@ -29,10 +27,7 @@ export default function HomeScreen() {
           be added in the next development phases.
         </AppText>
       </View>
-      <AppButton
-        label="View pack setup"
-        onPress={() => router.push('/packs')}
-      />
+      <AppButton label="View pack setup" href="/packs" />
     </AppScreen>
   );
 }
