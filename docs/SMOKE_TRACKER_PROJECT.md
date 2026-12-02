@@ -10,7 +10,7 @@ Use Supabase for authentication, database, and Row Level Security (RLS). **The M
 
 - Register and log in with email and password.
 - Record a cigarette with one action.
-- Choose a user's own pack or a shared admin-managed brand.
+- Choose an owned pack or log that a cigarette came from a friend, optionally noting a shared brand.
 - Atomically decrement inventory only when the user logs from a personal pack.
 - Display today's cigarette count and time since the last cigarette.
 - Buy a pack and save the purchase amount.
@@ -197,15 +197,15 @@ Server data should not be duplicated as mutable application state. Queries must 
 2. User taps **I smoked**.
 3. A source picker opens:
    - My pack
-   - Shared admin brand
+   - From a friend, with optional active brand
 4. The user confirms the source.
-5. Frontend calls `log_cigarette` through Supabase RPC.
-6. RPC:
+5. Frontend calls `log_cigarette` for a personal pack or `log_friend_cigarette` for a friend log.
+6. The RPC:
    - verifies the authenticated user;
-   - requires exactly one source: an owned active pack or an active shared brand;
+   - validates personal-pack ownership, or validates an optional active brand for a friend log;
    - verifies pack ownership and available inventory for a personal-pack source;
    - decrements remaining cigarettes atomically only for a personal-pack source;
-   - inserts the smoke log;
+   - inserts the smoke log with `source_type = friend` and `pack_id = null` for a friend log;
    - marks a personal pack finished if it reaches zero;
    - evaluates Turbo Mode;
    - returns the updated pack when applicable and the saved log.
@@ -364,7 +364,7 @@ The deferred PWA alternative cannot guarantee browser notifications or backgroun
 | pack_id | UUID | nullable |
 | brand_id | UUID | nullable |
 | smoked_at | TIMESTAMPTZ | default now |
-| source_type | TEXT | my_pack or admin_brand |
+| source_type | TEXT | my_pack, admin_brand (legacy), or friend |
 | is_turbo | BOOLEAN | snapshot of Turbo state |
 | request_id | UUID | client-generated idempotency key, unique per user |
 | created_at | TIMESTAMPTZ | default now |
@@ -494,13 +494,14 @@ create table public.smoke_logs (
   pack_id uuid references public.packs(id) on delete cascade,
   brand_id uuid references public.brands(id),
   smoked_at timestamptz not null default now(),
-  source_type text not null check (source_type in ('my_pack', 'admin_brand')),
+  source_type text not null check (source_type in ('my_pack', 'admin_brand', 'friend')),
   is_turbo boolean not null default false,
   request_id uuid not null,
   created_at timestamptz not null default now(),
   constraint smoke_log_source_choice check (
     (source_type = 'my_pack' and pack_id is not null)
     or (source_type = 'admin_brand' and pack_id is null and brand_id is not null)
+    or (source_type = 'friend' and pack_id is null)
   )
 );
 create unique index smoke_logs_user_request_id_key
@@ -738,6 +739,8 @@ Brand removal should set `is_active = false` rather than hard-delete a reference
 
 ### 6.5 Atomic Smoke Log RPC
 
+`log_cigarette` handles personal-pack logs and preserves legacy direct-brand logs. The Home friend flow calls `log_friend_cigarette(request_id, optional_brand_id)`, which saves `source_type = friend`; migrations are the implementation source of truth for this wrapper.
+
 ```sql
 create or replace function public.log_cigarette(
   p_request_id uuid,
@@ -765,8 +768,8 @@ begin
     raise exception 'Authentication required';
   end if;
 
-  if p_request_id is null or (p_pack_id is null) = (p_brand_id is null) then
-    raise exception 'Provide a request ID and exactly one smoke source';
+  if p_request_id is null or (p_pack_id is not null and p_brand_id is not null) then
+    raise exception 'Provide a request ID and at most one smoke source';
   end if;
 
   -- Serialize this user's smoke operations and Turbo event creation.
@@ -802,7 +805,7 @@ begin
     if v_pack.status <> 'active' or v_pack.cigarettes_remaining <= 0 then
       raise exception 'Pack is finished';
     end if;
-  elsif not exists (
+  elsif p_brand_id is not null and not exists (
     select 1 from public.brands where id = p_brand_id and is_active
   ) then
     raise exception 'Brand not found';
@@ -824,7 +827,11 @@ begin
     v_user_id,
     p_pack_id,
     case when p_pack_id is not null then v_pack.brand_id else p_brand_id end,
-    case when p_pack_id is not null then 'my_pack' else 'admin_brand' end,
+    case
+      when p_pack_id is not null then 'my_pack'
+      when p_brand_id is not null then 'admin_brand'
+      else 'friend'
+    end,
     p_request_id
   )
   returning * into v_log;
@@ -898,7 +905,7 @@ revoke all on function public.log_cigarette(uuid, uuid, uuid) from public, anon;
 grant execute on function public.log_cigarette(uuid, uuid, uuid) to authenticated;
 ```
 
-The profile row lock serializes a user's smoke operations so only the first qualifying log creates the active Turbo event. The request ID makes retries idempotent and avoids double-decrementing a pack. A duplicate request returns the saved log; the client should refetch current pack, Turbo, and Coffee timer state. Use a short client-side debounce/disable state for accidental double taps as a UX safeguard; the database idempotency key remains the correctness guarantee. Test the function with the actual Supabase role and migration setup before deployment.
+The profile row lock serializes a user's smoke operations so only the first qualifying log creates the active Turbo event. The request ID makes retries idempotent and avoids double-decrementing a pack. Friend logs may omit a brand, never reference a pack, and do not affect inventory or wallet balance; the optional brand must be active. A duplicate request returns the saved log; the client should refetch current pack, Turbo, and Coffee timer state. Use a short client-side debounce/disable state for accidental double taps as a UX safeguard; the database idempotency key remains the correctness guarantee. Test the function with the actual Supabase role and migration setup before deployment.
 
 ### 6.6 Admin Brand Mutations
 

@@ -25,11 +25,9 @@ import {
   useSmokeHistory,
 } from './use-smoke-queries';
 
-type SmokeSource = {
-  type: 'pack' | 'brand';
-  id: string;
-  label: string;
-};
+type SmokeSource =
+  | { type: 'pack'; id: string; label: string }
+  | { type: 'friend'; brandId: string | null; label: string };
 
 type PendingLog = SmokeSource & { requestId: string };
 
@@ -48,6 +46,7 @@ function DashboardContent() {
   const [selectedSource, setSelectedSource] = useState<SmokeSource | null>(
     null,
   );
+  const [isChoosingSource, setIsChoosingSource] = useState(false);
   const [pendingLog, setPendingLog] = useState<PendingLog | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [logError, setLogError] = useState<string | null>(null);
@@ -106,10 +105,12 @@ function DashboardContent() {
         source:
           currentPendingLog.type === 'pack'
             ? { type: 'pack', packId: currentPendingLog.id }
-            : { type: 'brand', brandId: currentPendingLog.id },
+            : { type: 'friend', brandId: currentPendingLog.brandId },
       });
       setFeedback(`Cigarette recorded from ${currentPendingLog.label}.`);
       setPendingLog(null);
+      setSelectedSource(null);
+      setIsChoosingSource(false);
     } catch (error) {
       setLogError(
         error instanceof Error
@@ -125,6 +126,7 @@ function DashboardContent() {
     }
     setPendingLog(null);
     setLogError(null);
+    setIsChoosingSource(true);
   };
 
   const isLoading = summary.isPending || overview.isPending;
@@ -164,6 +166,166 @@ function DashboardContent() {
           }}
         />
       ) : null}
+
+      <Panel title="Log a cigarette">
+        <AppText style={{ color: colors.muted }}>
+          Tap once, choose where it came from, then confirm.
+        </AppText>
+        {!isChoosingSource && !currentPendingLog ? (
+          <AppButton
+            label="I smoked"
+            onPress={() => {
+              setFeedback(null);
+              setLogError(null);
+              setIsChoosingSource(true);
+            }}
+          />
+        ) : null}
+        {isChoosingSource && !currentPendingLog ? (
+          <View style={styles.feedbackGroup}>
+            <AppText variant="heading">Where did it come from?</AppText>
+            <AppText style={{ color: colors.muted }}>My pack</AppText>
+            {overview.isPending ? (
+              <LoadingState label="Loading your packs" />
+            ) : overview.isError ? null : activePacks.length === 0 ? (
+              <EmptyState
+                title="No active packs"
+                message="You can still record a cigarette from a friend."
+              />
+            ) : (
+              <View style={styles.sourceList}>
+                {activePacks.map((pack) => (
+                  <SourceChoice
+                    key={pack.id}
+                    label={`${getPackLabel(pack)} · ${pack.cigarettes_remaining} remaining`}
+                    selected={
+                      currentSource?.type === 'pack' &&
+                      currentSource.id === pack.id
+                    }
+                    onPress={() =>
+                      selectSource({
+                        type: 'pack',
+                        id: pack.id,
+                        label: `your ${getPackLabel(pack)} pack`,
+                      })
+                    }
+                  />
+                ))}
+              </View>
+            )}
+            {overview.isError ? (
+              <ErrorState
+                title="Could not load your packs"
+                message={overview.error.message}
+              />
+            ) : null}
+
+            <AppText style={{ color: colors.muted }}>
+              From a friend · brand is optional
+            </AppText>
+            <SourceChoice
+              label="Brand unknown"
+              selected={
+                currentSource?.type === 'friend' &&
+                currentSource.brandId === null
+              }
+              onPress={() =>
+                selectSource({
+                  type: 'friend',
+                  brandId: null,
+                  label: 'a friend',
+                })
+              }
+            />
+            {brands.isPending ? <LoadingState label="Loading brands" /> : null}
+            {brands.isError ? (
+              <View style={styles.feedbackGroup}>
+                <ErrorState
+                  title="Could not load brands"
+                  message={brands.error.message}
+                />
+                <AppButton
+                  label="Retry brands"
+                  onPress={() => void brands.refetch()}
+                />
+              </View>
+            ) : null}
+            {brands.data?.map((brand) => (
+              <SourceChoice
+                key={brand.id}
+                label={brand.name}
+                selected={
+                  currentSource?.type === 'friend' &&
+                  currentSource.brandId === brand.id
+                }
+                onPress={() =>
+                  selectSource({
+                    type: 'friend',
+                    brandId: brand.id,
+                    label: `a friend · ${brand.name}`,
+                  })
+                }
+              />
+            ))}
+            <AppButton
+              label={
+                currentSource
+                  ? `Review · ${currentSource.label}`
+                  : 'Choose a source first'
+              }
+              onPress={prepareLog}
+              disabled={!currentSource || logMutation.isPending}
+            />
+            <AppButton
+              label="Cancel"
+              onPress={() => {
+                setSelectedSource(null);
+                setIsChoosingSource(false);
+              }}
+            />
+          </View>
+        ) : null}
+        {feedback ? (
+          <AppText accessibilityRole="status" style={{ color: colors.primary }}>
+            {feedback}
+          </AppText>
+        ) : null}
+        {currentPendingLog ? (
+          <View style={styles.confirmation}>
+            <AppText variant="heading">Confirm cigarette</AppText>
+            <AppText>
+              Record one cigarette from {currentPendingLog.label}?
+              {currentPendingLog.type === 'pack'
+                ? ' One cigarette will be deducted from this pack.'
+                : ' Your pack and wallet will not change.'}
+            </AppText>
+            {logError ? (
+              <AppText
+                accessibilityRole="alert"
+                style={{ color: colors.danger }}
+              >
+                {logError}
+              </AppText>
+            ) : null}
+            <AppButton
+              label={
+                logMutation.isPending
+                  ? 'Recording…'
+                  : logError
+                    ? 'Retry recording'
+                    : 'Confirm and log'
+              }
+              onPress={() => void confirmLog()}
+              disabled={logMutation.isPending}
+            />
+            <AppButton
+              label="Cancel"
+              onPress={clearPendingLog}
+              disabled={logMutation.isPending}
+            />
+          </View>
+        ) : null}
+      </Panel>
 
       {summary.data ? (
         <>
@@ -236,133 +398,6 @@ function DashboardContent() {
           </Panel>
         </>
       ) : null}
-
-      <Panel title="Log a cigarette">
-        <AppText style={{ color: colors.muted }}>
-          Choose exactly where it came from. Pack logs use one cigarette;
-          shared-brand logs do not change pack inventory.
-        </AppText>
-        {overview.isPending || overview.isError ? null : activePacks.length ===
-          0 ? (
-          <EmptyState
-            title="No active packs"
-            message="You can log from an active shared brand or buy a pack."
-          />
-        ) : (
-          <View style={styles.sourceList}>
-            {activePacks.map((pack) => (
-              <SourceChoice
-                key={pack.id}
-                label={`${getPackLabel(pack)} · ${pack.cigarettes_remaining} remaining`}
-                selected={
-                  currentSource?.type === 'pack' && currentSource.id === pack.id
-                }
-                onPress={() =>
-                  selectSource({
-                    type: 'pack',
-                    id: pack.id,
-                    label: getPackLabel(pack),
-                  })
-                }
-              />
-            ))}
-          </View>
-        )}
-
-        {brands.isPending ? (
-          <LoadingState label="Loading shared brands" />
-        ) : null}
-        {brands.isError ? (
-          <View style={styles.feedbackGroup}>
-            <ErrorState
-              title="Could not load shared brands"
-              message={brands.error.message}
-            />
-            <AppButton
-              label="Retry brands"
-              onPress={() => void brands.refetch()}
-            />
-          </View>
-        ) : null}
-        {brands.data?.length === 0 ? (
-          <EmptyState
-            title="No shared brands available"
-            message="An administrator can add brands, or you can buy a pack."
-          />
-        ) : null}
-        {brands.data?.length ? (
-          <View style={styles.sourceList}>
-            {brands.data.map((brand) => (
-              <SourceChoice
-                key={brand.id}
-                label={`${brand.name} · shared brand`}
-                selected={
-                  currentSource?.type === 'brand' &&
-                  currentSource.id === brand.id
-                }
-                onPress={() =>
-                  selectSource({
-                    type: 'brand',
-                    id: brand.id,
-                    label: brand.name,
-                  })
-                }
-              />
-            ))}
-          </View>
-        ) : null}
-
-        {feedback ? (
-          <AppText accessibilityRole="status" style={{ color: colors.primary }}>
-            {feedback}
-          </AppText>
-        ) : null}
-        {currentPendingLog ? (
-          <View style={styles.confirmation}>
-            <AppText variant="heading">Confirm cigarette</AppText>
-            <AppText>
-              Record one cigarette from {currentPendingLog.label}?
-              {currentPendingLog.type === 'pack'
-                ? ' One cigarette will be deducted from this pack.'
-                : ' Your personal pack count will not change.'}
-            </AppText>
-            {logError ? (
-              <AppText
-                accessibilityRole="alert"
-                style={{ color: colors.danger }}
-              >
-                {logError}
-              </AppText>
-            ) : null}
-            <AppButton
-              label={
-                logMutation.isPending
-                  ? 'Recording…'
-                  : logError
-                    ? 'Retry recording'
-                    : 'Confirm and log'
-              }
-              onPress={() => void confirmLog()}
-              disabled={logMutation.isPending}
-            />
-            <AppButton
-              label="Cancel"
-              onPress={clearPendingLog}
-              disabled={logMutation.isPending}
-            />
-          </View>
-        ) : (
-          <AppButton
-            label={
-              currentSource
-                ? `Review ${currentSource.label}`
-                : 'Choose a source first'
-            }
-            onPress={prepareLog}
-            disabled={!currentSource || logMutation.isPending}
-          />
-        )}
-      </Panel>
 
       <Panel title="Recent smoke history">
         {history.isPending ? (
@@ -539,6 +574,9 @@ function getHistoryLabel(
   }
 
   const brand = brands.find((candidate) => candidate.id === item.brandId);
+  if (item.sourceType === 'friend') {
+    return brand ? `From a friend · ${brand.name}` : 'From a friend';
+  }
   return brand?.name ?? 'Archived shared brand';
 }
 

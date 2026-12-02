@@ -14,7 +14,10 @@ import { spacing } from '@/styles/tokens';
 import { useAppColors } from '@/styles/useAppColors';
 
 import { BrandCard } from './BrandCard';
-import { useBrandList, useLogCigaretteFromBrand } from './use-brand-queries';
+import {
+  useBrandList,
+  useLogFriendCigaretteWithBrand,
+} from './use-brand-queries';
 import { getBrandOperationMessage } from './brand-validation';
 
 type PendingBrandLog = {
@@ -29,7 +32,7 @@ export function BrandCatalogScreen() {
   const [feedback, setFeedback] = useState<string | null>(null);
   const [logError, setLogError] = useState<string | null>(null);
   const { data: brands, error, isPending, refetch } = useBrandList();
-  const logMutation = useLogCigaretteFromBrand();
+  const logMutation = useLogFriendCigaretteWithBrand();
 
   const filteredBrands = useMemo(() => {
     const normalizedSearch = search.trim().toLocaleLowerCase();
@@ -49,7 +52,9 @@ export function BrandCatalogScreen() {
         brandId: pendingLog.brand.id,
         requestId: pendingLog.requestId,
       });
-      setFeedback(`Cigarette recorded from ${pendingLog.brand.name}.`);
+      setFeedback(
+        `Cigarette recorded from a friend · ${pendingLog.brand.name}.`,
+      );
       setPendingLog(null);
     } catch (error) {
       setLogError(
@@ -63,7 +68,7 @@ export function BrandCatalogScreen() {
   return (
     <AppScreen
       title="Shared brands"
-      description="Browse active brands or record a cigarette directly from one without changing pack inventory."
+      description="Browse active brands. If a friend gave you a cigarette, you can record the brand without changing your pack or wallet."
     >
       <TextInput
         accessibilityLabel="Search brands"
@@ -113,8 +118,8 @@ export function BrandCatalogScreen() {
               {pendingLog?.brand.id === brand.id ? (
                 <View style={{ gap: spacing.sm }}>
                   <AppText>
-                    Record one cigarette from {brand.name}? Your personal pack
-                    inventory will not change.
+                    Record one cigarette from a friend? Brand: {brand.name}.
+                    Your pack and wallet will not change.
                   </AppText>
                   {logError ? (
                     <AppText
@@ -142,7 +147,7 @@ export function BrandCatalogScreen() {
                 </View>
               ) : (
                 <AppButton
-                  label="Log from this brand"
+                  label="Log friend cigarette"
                   onPress={() => {
                     setFeedback(null);
                     setLogError(null);
@@ -158,8 +163,8 @@ export function BrandCatalogScreen() {
         </View>
       )}
       <AppText style={{ color: colors.muted }}>
-        A saved brand log records the selected brand and never creates or
-        decrements a personal pack.
+        Friend logs save an optional brand and never create or decrement a
+        personal pack.
       </AppText>
     </AppScreen>
   );

@@ -28,7 +28,7 @@ Help a person honestly record cigarette use, understand patterns and spending, a
 1. **Regular user**
    - Owns private smoke logs, packs, purchases, wallet entries, settings, and timers.
    - Can read active shared brands.
-   - Can log from a personal pack or directly from a shared brand.
+   - Can log from a personal pack or record a cigarette from a friend, optionally noting a shared brand.
 2. **Administrator**
    - Has the regular user's capabilities.
    - Can create, edit, and archive shared brands.
@@ -39,7 +39,7 @@ Help a person honestly record cigarette use, understand patterns and spending, a
 - Email/password signup, login, password reset, and logout.
 - Private account data with server-enforced user isolation.
 - Dashboard with today's count, last-smoke elapsed time, current source/pack, and mode.
-- One-confirmation smoke logging from a personal pack or shared brand.
+- One-confirmation smoke logging from a personal pack or from a friend, with an optional brand.
 - Personal pack inventory, purchase, and finished-pack handling.
 - Self-recorded wallet top-ups, balance, and purchase debits; purchases are blocked when the balance is insufficient.
 - Today/week/month/all-time cigarette and spending summaries.
@@ -63,12 +63,12 @@ Help a person honestly record cigarette use, understand patterns and spending, a
 
 1. **Smoke events are never blocked by Turbo.** Warnings are informational and all events remain loggable.
 2. **Personal pack source:** one confirmed smoke event decrements exactly one owned, active pack. The pack becomes finished at zero.
-3. **Shared brand source:** one confirmed smoke event records the brand but does not create, select, or consume a personal pack.
-4. **No source ambiguity:** a smoke event must have exactly one source: owned pack or active shared brand.
+3. **Friend source:** one confirmed event from a friend does not create, select, or consume a personal pack; a known active shared brand can be attached as optional detail.
+4. **No source ambiguity:** a smoke event is either from one owned pack or from a friend; friend logs may have no brand or one active brand.
 5. **Idempotency:** retrying one confirmed action with the same request ID returns the existing result and does not create another log or decrement inventory again.
 6. **Turbo threshold:** the configured count is inclusive. Three cigarettes in the rolling 60-minute window triggers at cigarette three. Create a Turbo event only if no unexpired cooldown event exists.
 7. **Turbo cooldown:** `cooldown_ends_at > now()` defines active cooldown. It never blocks logging.
-8. **Coffee count rule:** count smoke events logged after the timer's baseline, irrespective of whether they came from a pack or shared brand.
+8. **Coffee count rule:** count smoke events logged after the timer's baseline, irrespective of whether they came from a pack or a friend.
 9. **Coffee pause:** time rules preserve remaining seconds. Count rules preserve count already accumulated before pausing and exclude events during the pause.
 10. **Time zone:** save event timestamps in UTC; use the user's validated IANA time zone for calendar-day/week/month summaries. Default proposed zone: `Africa/Tunis`.
 11. **Week start:** Monday (ISO week).
@@ -100,24 +100,23 @@ Help a person honestly record cigarette use, understand patterns and spending, a
 4. A successful purchase creates one pack, one purchase, and one wallet debit atomically.
 5. The user can set the new pack as the active smoke source.
 
-### 4.3 Log from a personal pack
+### 4.3 Log a cigarette
 
 1. On the dashboard, tap **I smoked**.
-2. Choose **My pack**. If multiple active packs exist, choose one explicitly; if one is selected already, show it in the confirmation.
-3. Confirm the selected pack and tap **Log cigarette**.
-4. Disable the submit action while pending; use a short debounce for accidental double taps.
-5. On success, update today's count, time-since-last, pack remaining, and any timer/Turbo state from the server response.
-6. At zero remaining, mark the pack finished and show **Pack finished** with actions **Buy a pack**, **Choose another pack**, and **Done**.
-7. On network failure, retain the form state and show that the smoke was not confirmed. Retry uses the same request ID for that user action.
+2. Choose **My pack** and select an active pack, or choose **From a friend**. A friend log may optionally include a known brand.
+3. Review the source and confirm. Explain that only a personal-pack log deducts inventory; a friend log changes neither pack inventory nor wallet balance.
+4. Disable the submit action while pending; use the same request ID for a retry.
+5. On success, update today's count, time-since-last, pack remaining when applicable, and any timer/Turbo state from the server response.
+6. If the selected pack reaches zero, mark it finished and offer **Buy a pack**, **Choose another pack**, and **Done**.
+7. On network failure, retain the confirmation and show that the smoke was not confirmed.
 
-### 4.4 Log from a shared brand
+### 4.4 Friend log brand detail
 
-1. Tap **I smoked** and choose **Shared brand**.
-2. Search or choose an active brand.
-3. Confirm and log.
-4. Save the log with the selected brand and `source_type = admin_brand`.
-5. Do not decrement inventory or create a pack.
-6. If there are no active brands, show an empty state and explain that the user can still add a custom tracking pack only if custom brands are later approved; do not silently substitute a pack.
+1. In the **I smoked** source picker, choose **From a friend**.
+2. Choose **Brand unknown** or an active shared brand; brand selection is optional.
+3. Confirm and log with `source_type = friend`, `pack_id = null`, and the optional `brand_id`.
+4. Do not decrement inventory, create a pack, or change the wallet.
+5. If the brand list is unavailable, the user can still log the friend source without a brand.
 
 ### 4.5 Buy pack and wallet
 
@@ -209,20 +208,20 @@ Interactions:
 
 ```text
 +----------------------------------+
-| Log a cigarette             [X]  |
+|             [ I SMOKED ]         |
 | Choose where it came from        |
 | ( ) My pack                      |
 |     Brand A — 12 remaining       |
 |     Brand B — 4 remaining        |
-| ( ) Shared brand                 |
-|     Search brands...             |
+| ( ) From a friend                |
+|     Brand: optional              |
 |                                  |
 | Selected: Brand A                |
 |             [Cancel] [Continue]  |
 +----------------------------------+
 ```
 
-The form must enforce exactly one source and make inventory impact explicit before confirmation.
+The form must require exactly one source category: one personal pack or a friend. Brand is optional detail for a friend log. Make inventory impact explicit before confirmation.
 
 ### 5.3 Packs and purchase
 
@@ -360,7 +359,7 @@ Use the following as observable product behavior and as fixtures for later unit/
 | Owned active pack has 2 remaining | User logs from that pack once | One log is saved and remaining becomes 1 |
 | Owned active pack has 1 remaining | User logs from that pack once | One log is saved; remaining becomes 0; pack becomes finished |
 | Pack is finished or has 0 remaining | User attempts to log from it | Request fails; no log is created and count stays 0 |
-| User selects a shared brand | User logs once | One brand-linked log is saved; no pack is created/decremented |
+| User logs from a friend, with or without a brand | User confirms once | One friend log is saved; no pack is created/decremented |
 | User double-taps/retries same action with same request ID | Server receives duplicate calls | One log and at most one inventory decrement exist |
 | User reuses a request ID for another pack/brand | Server receives request | Reject as an idempotency-key conflict |
 | User selects another user's pack ID | User submits a smoke action | Reject; no record or inventory change |
@@ -451,7 +450,7 @@ Other suggested defaults for the MVP, unless the owner objects:
 - [x] Owner selects Expo.
 - [x] Owner confirms insufficient-wallet behavior: require top-up before purchase.
 - [x] Owner confirms Monday as the week-start day.
-- [x] Owner accepts user journeys and the direct-brand logging rule.
+- [x] Owner accepts the user journey: personal pack or friend source, with an optional friend brand.
 - [x] Owner accepts the pack, wallet, and timer behavior.
 - [x] Owner accepts neutral Turbo messaging and Expo notification behavior.
 - [x] UX wireframes and acceptance examples are drafted and ready for owner review before Phase 1.

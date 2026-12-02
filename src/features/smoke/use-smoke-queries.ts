@@ -68,7 +68,8 @@ export function useLogCigarette() {
     }: {
       requestId: string;
       source:
-        { type: 'pack'; packId: string } | { type: 'brand'; brandId: string };
+        | { type: 'pack'; packId: string }
+        | { type: 'friend'; brandId: string | null };
     }) => logCigarette(client, requestId, source),
     onSuccess: (result) => {
       if (isCoffeeTimerCompleted(result)) {

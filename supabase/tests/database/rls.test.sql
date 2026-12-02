@@ -1,7 +1,7 @@
 begin;
 
 create extension if not exists pgtap with schema extensions;
-select extensions.plan(62);
+select extensions.plan(69);
 
 insert into auth.users (
   id,
@@ -537,23 +537,12 @@ select set_config('request.jwt.claim.sub', '20000000-0000-4000-8000-000000000002
 
 select extensions.throws_ok(
   $$select public.log_cigarette(
-    'a1000000-0000-4000-8000-000000000010',
-    null,
-    null
-  )$$,
-  'P0001',
-  'Provide a request ID and exactly one smoke source',
-  'smoke logging requires exactly one source'
-);
-
-select extensions.throws_ok(
-  $$select public.log_cigarette(
     'a1000000-0000-4000-8000-000000000011',
     '50000000-0000-4000-8000-000000000005',
     '30000000-0000-4000-8000-000000000003'
   )$$,
   'P0001',
-  'Provide a request ID and exactly one smoke source',
+  'Provide a request ID and at most one smoke source',
   'smoke logging rejects ambiguous sources'
 );
 
@@ -669,6 +658,59 @@ select extensions.ok(
   'active Turbo cooldown does not create duplicate events'
 );
 
+select extensions.is(
+  public.log_cigarette(
+    'a1000000-0000-4000-8000-000000000010',
+    null,
+    null
+  ) -> 'log' ->> 'source_type',
+  'friend',
+  'an unbranded friend smoke log is supported'
+);
+
+select extensions.is(
+  public.log_friend_cigarette(
+    'a1000000-0000-4000-8000-000000000012',
+    '30000000-0000-4000-8000-000000000003'
+  ) -> 'log' ->> 'source_type',
+  'friend',
+  'a friend smoke log can include an optional brand'
+);
+
+select extensions.ok(
+  public.log_friend_cigarette(
+    'a1000000-0000-4000-8000-000000000012',
+    '30000000-0000-4000-8000-000000000003'
+  ) ->> 'duplicate' = 'true'
+  and (
+    select count(*) = 1
+    from public.smoke_logs
+    where user_id = '20000000-0000-4000-8000-000000000002'
+      and request_id = 'a1000000-0000-4000-8000-000000000012'
+  ),
+  'friend smoke request retries are idempotent'
+);
+
+select extensions.throws_ok(
+  $$select public.log_friend_cigarette(
+    'a1000000-0000-4000-8000-000000000012',
+    null
+  )$$,
+  'P0001',
+  'Request ID was already used for a different smoke source',
+  'friend request IDs cannot be reused with a different source'
+);
+
+select extensions.is(
+  (
+    select cigarettes_remaining
+    from public.packs
+    where id = '50000000-0000-4000-8000-000000000005'
+  ),
+  20,
+  'friend smoke logs do not change pack inventory'
+);
+
 select public.set_active_pack('50000000-0000-4000-8000-000000000005');
 reset role;
 update public.packs
@@ -677,31 +719,50 @@ where id = '50000000-0000-4000-8000-000000000005';
 set local role authenticated;
 select set_config('request.jwt.claim.sub', '20000000-0000-4000-8000-000000000002', true);
 
-select extensions.ok(
+with pack_log as materialized (
+  select public.log_cigarette(
+    'a1000000-0000-4000-8000-000000000006',
+    '50000000-0000-4000-8000-000000000005',
+    null
+  ) as result
+)
+select extensions.is(
+  jsonb_build_object(
+    'source_type',
+    pack_log.result -> 'log' ->> 'source_type',
+    'is_turbo',
+    pack_log.result -> 'log' -> 'is_turbo'
+  ),
+  '{
+    "source_type": "my_pack",
+    "is_turbo": true
+  }'::jsonb,
+  'pack smoke logging returns the correct source and Turbo state'
+)
+from pack_log;
+
+select extensions.is(
   public.log_cigarette(
     'a1000000-0000-4000-8000-000000000006',
     '50000000-0000-4000-8000-000000000005',
     null
-  ) -> 'pack' ->> 'cigarettes_remaining' = '0'
-  and public.log_cigarette(
-    'a1000000-0000-4000-8000-000000000006',
-    '50000000-0000-4000-8000-000000000005',
-    null
-  ) ->> 'duplicate' = 'true'
-  and (
-    select count(*) = 1
-    from public.smoke_logs
-    where user_id = '20000000-0000-4000-8000-000000000002'
-      and request_id = 'a1000000-0000-4000-8000-000000000006'
-      and source_type = 'my_pack'
-      and is_turbo
+  ) ->> 'duplicate',
+  'true',
+  'pack smoke retries do not duplicate or decrement twice'
+);
+
+select extensions.ok(
+  (
+    select cigarettes_remaining = 0 and status = 'finished'
+    from public.packs
+    where id = '50000000-0000-4000-8000-000000000005'
   )
   and (
     select active_pack_id is null
     from public.profiles
     where id = '20000000-0000-4000-8000-000000000002'
   ),
-  'pack smoke logs decrement once, finish at zero, clear selection, and retry safely'
+  'pack smoke logging finishes the pack and clears active selection'
 );
 
 select extensions.throws_ok(
@@ -742,6 +803,7 @@ select extensions.ok(
     from public.smoke_logs
     where user_id = '20000000-0000-4000-8000-000000000002'
       and brand_id = '30000000-0000-4000-8000-000000000003'
+      and source_type = 'admin_brand'
   ),
   'archiving a brand preserves existing smoke history'
 );
@@ -759,7 +821,7 @@ select extensions.throws_ok(
 
 select extensions.is(
   (select count(*)::integer from public.smoke_logs),
-  4,
+  7,
   'admin privileges do not grant access to other users private data'
 );
 
@@ -802,6 +864,16 @@ select extensions.throws_ok(
   '42501',
   null,
   'anonymous users cannot execute the smoke logging RPC'
+);
+
+select extensions.throws_ok(
+  $$select public.log_friend_cigarette(
+    'a1000000-0000-4000-8000-000000000013',
+    null
+  )$$,
+  '42501',
+  null,
+  'anonymous users cannot execute the friend logging RPC'
 );
 
 select extensions.throws_ok(
@@ -854,7 +926,7 @@ select extensions.is(
 
 select extensions.is(
   (select count(*) from public.smoke_logs where user_id = '20000000-0000-4000-8000-000000000002'),
-  1::bigint,
+  7::bigint,
   'account deletion does not affect another user'
 );
 

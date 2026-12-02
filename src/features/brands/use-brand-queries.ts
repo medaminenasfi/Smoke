@@ -7,7 +7,7 @@ import { useAuth } from '@/features/auth/AuthProvider';
 import {
   archiveBrand,
   listBrands,
-  logCigaretteFromBrand,
+  logFriendCigaretteWithBrand,
   saveBrand,
 } from './brand-service';
 import type { BrandDraft } from './brand-validation';
@@ -42,7 +42,7 @@ export function useArchiveBrand() {
   });
 }
 
-export function useLogCigaretteFromBrand() {
+export function useLogFriendCigaretteWithBrand() {
   const { client } = useAuth();
   const queryClient = useQueryClient();
 
@@ -53,7 +53,7 @@ export function useLogCigaretteFromBrand() {
     }: {
       brandId: string;
       requestId: string;
-    }) => logCigaretteFromBrand(client, brandId, requestId),
+    }) => logFriendCigaretteWithBrand(client, brandId, requestId),
     onSuccess: (result) => {
       if (isCoffeeTimerCompleted(result)) {
         Alert.alert(

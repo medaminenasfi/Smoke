@@ -80,12 +80,12 @@ export async function archiveBrand(
   }
 }
 
-export async function logCigaretteFromBrand(
+export async function logFriendCigaretteWithBrand(
   client: BrandClient,
   brandId: string,
   requestId: string,
 ) {
-  const { data, error } = await client.rpc('log_cigarette', {
+  const { data, error } = await client.rpc('log_friend_cigarette', {
     p_request_id: requestId,
     p_brand_id: brandId,
   });

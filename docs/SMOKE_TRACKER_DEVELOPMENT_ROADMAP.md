@@ -20,7 +20,7 @@ These decisions affect the database and user experience. Use the recommended MVP
 | App platform | **Confirmed: Expo React Native** with scheduled local notifications for Coffee/Turbo timers |
 | Account requirement | Require sign-in to save cloud data |
 | Admin setup | Promote the initial admin through a controlled database operation, never public signup |
-| Brand selection | A shared brand can be logged directly without creating or consuming a personal inventory pack |
+| Friend logging | Log from an owned pack or from a friend; a friend log may optionally include an active shared brand and never changes personal inventory |
 | Pack switching | Let the user select any active pack; do not silently finish another pack |
 | Empty pack | Reject logging against an empty/finished pack and offer to buy or select another |
 | Turbo threshold | Trigger when the configured threshold is reached, such as the third cigarette in the configured window |
@@ -60,7 +60,7 @@ Detailed Phase 0 deliverables, journeys, wireframes, accessibility requirements,
   - Review the MVP inclusion/defer lists and product rules in the Phase 0 companion document.
   - Confirm the owner's scope acceptance before Phase 1.
 - [x] **P0-02: Map user journeys**
-  - Document account, dashboard, personal-pack, direct-brand, purchase/wallet, statistics, Coffee Mode, Turbo, and admin journeys in the Phase 0 companion document.
+  - Document account, dashboard, personal-pack/friend-source, purchase/wallet, statistics, Coffee Mode, Turbo, and admin journeys in the Phase 0 companion document.
   - Include success, failure, and recovery behavior for each critical flow.
 - [x] **P0-03: Define wireframes**
   - Draft mobile-first text wireframes for dashboard, source picker, packs/purchase, statistics, Coffee Mode, Turbo/settings, and auth/admin screens.
@@ -113,6 +113,7 @@ Detailed Phase 0 deliverables, journeys, wireframes, accessibility requirements,
   - Add a CI workflow that runs these checks on proposed changes.
 - [x] **P1-06: Create application shell**
   - Add route layout, header, navigation, content container, and responsive navigation.
+  - Show recognizable icons with visible labels on the main tabs.
   - Add consistent loading, empty, and error components.
 - [x] **P1-07: Establish design tokens**
   - Define typography, spacing, colors, focus indicators, surfaces, and semantic colors.
@@ -130,7 +131,7 @@ The GitHub Actions workflow is configured to repeat the local checks. Its hosted
 
 ### Current progress
 
-The local PostgreSQL endpoint is reachable. The latest completed `npm test` run passed 46 Jest tests and 61 PGlite migration/RLS checks. The pgTAP suite now has 62 assertions, including Phase 7 statistics checks; both the prior 60-assertion run and the latest 62-assertion run produced no output and did not return after 180 seconds, so they were stopped and remain unverified. Separate local concurrency checks confirmed that simultaneous $7 purchases against a $10 wallet create one pack, one purchase, and a $3 balance, and simultaneous smoke requests against a one-cigarette pack create one log, finish the pack at zero, clear the active selection, and reject the other request; all temporary fixtures were deleted. Local schema lint exits with a pre-existing unused `v_profile` variable warning in `public.add_wallet_topup`; this Phase 5 issue was not changed. Only the initial schema migration has been applied to hosted Dev and Prod and remote schema lint passed on both. Feature migrations, hosted Auth URL/provider settings, and a passing remote Dev pgTAP run remain unverified, so P2-01 remains in progress.
+The local PostgreSQL endpoint is reachable. The current `npm test` run passes 57 Jest tests and 79 PGlite migration/RLS checks. The local pgTAP suite runs 69 assertions; 64 pass and 5 fail: two expect only the test profiles globally, while three cover statistics, wallet top-ups, and purchases and remain unresolved. The local Coffee and friend-logging migrations are applied; feature migrations have not been applied to hosted Dev or Prod. Separate local concurrency checks confirmed that simultaneous purchases and smoke requests preserve wallet and pack invariants. Local schema lint exits with a pre-existing unused `v_profile` variable warning in `public.add_wallet_topup`; this Phase 5 issue was not changed. Hosted Auth URL/provider settings and a passing remote Dev pgTAP run remain unverified, so P2-01 remains in progress.
 
 ### Tasks
 
@@ -240,7 +241,7 @@ Signup, login, session restoration, protected routing, password reset, logout, a
 
 ### Implementation status
 
-The shared catalog, searchable user view, admin create/edit/archive screens, and direct-brand logging RPC are implemented. The automated Jest, PGlite migration/RLS, typecheck, lint, formatting, and web export checks pass. The local pgTAP runner has not yet returned, and interactive admin/user acceptance has not been performed. The Phase 4 migration has not been applied to hosted Dev or Prod.
+The shared catalog, searchable user view, admin create/edit/archive screens, and legacy direct-brand logging RPC are implemented. Home and the catalog shortcut record friend logs with an optional brand, rather than using a separate direct-brand source. Interactive admin/user acceptance has not been performed. The Phase 4 migration has not been applied to hosted Dev or Prod.
 
 ### Tasks
 
@@ -258,9 +259,9 @@ The shared catalog, searchable user view, admin create/edit/archive screens, and
   - Set `is_active = false` instead of deleting a brand with existing references.
   - Keep archived brands visible to admins but unavailable for new user selections.
   - Do not cascade-delete user logs, packs, or purchases.
-- [x] **P4-05: Define direct brand logging**
-  - Let the user select an admin brand as a smoke source without creating a hidden pack.
-  - Store the brand on the smoke log; leave personal pack inventory unchanged.
+- [x] **P4-05: Define brand-linked smoke history**
+  - Preserve the legacy direct-brand RPC for compatibility and historical rows.
+  - Home and the catalog shortcut record a friend source with an optional active brand and leave personal pack inventory unchanged.
 - [x] **P4-06: Test role boundaries**
   - Hide admin navigation for non-admins as a UX measure.
   - Confirm RLS still rejects non-admin mutations even when requests are made directly.
@@ -319,9 +320,9 @@ The local migration adds an owner-safe active-pack reference, an invoker-secure 
 
 ### Implementation status
 
-The Home route now shows a timezone-aware daily count, latest-log age/time, selected active-pack inventory, and saved Coffee/Turbo mode status. Users choose an owned active pack or active shared brand, review an explicit confirmation, and only see success after the authenticated `log_cigarette` RPC confirms. Retries retain the same request ID; pending submission disables the action. Pack logging decrements/finishes atomically; direct-brand logging leaves inventory unchanged. Dashboard, pack, and bounded keyset-paginated history queries refresh after a successful log, including brand-tab logging. The invoker-secure `daily_smoke_stats` view groups by each profile's IANA time zone.
+The Home route shows a prominent **I smoked** action, followed by a choice of an owned personal pack or **From a friend**. Friend logs may optionally include an active shared brand; they never change pack inventory or wallet balance. The user reviews and confirms the source, retries retain the same request ID, and the pending action is disabled. Pack logging decrements/finishes atomically; history identifies friend logs and their optional brand. Dashboard, pack, and bounded keyset-paginated history queries refresh after a successful log. The invoker-secure `daily_smoke_stats` view groups by each profile's IANA time zone.
 
-The Phase 6 migration is applied only to local Supabase and generated database types include the view. The latest checks passed 46 Jest tests and 61 PGlite migration/RLS checks, TypeScript, lint, and formatting; a separate local simultaneous-request test verified only one request can consume a one-cigarette pack. Both the previous 60-assertion pgTAP run and the current 62-assertion run did not return after 180 seconds and were stopped. Interactive acceptance and hosted deployment are not complete. Coffee configuration/notifications remain in their later roadmap phase; Turbo event detection is implemented in the smoke RPC.
+The Phase 6 and friend-logging migrations are applied only to local Supabase; the latest local migration history confirms both. Validation passes: 57 Jest tests, 79 PGlite migration/RLS checks, TypeScript, lint, formatting, and the production web export. The 69-assertion local pgTAP suite runs but has 5 remaining failures tracked under Phase 2 (two global profile-count assumptions and three statistics/wallet/purchase checks); the smoke/friend-log assertions pass. Interactive acceptance and hosted deployment are not complete. Coffee configuration/notifications remain in their later roadmap phase; Turbo event detection is implemented in the smoke RPC.
 
 ### Tasks
 
@@ -329,15 +330,17 @@ The Phase 6 migration is applied only to local Supabase and generated database t
   - Show today's total, time since last smoke, active pack remaining, and current mode.
   - Show a clear empty state before the first log or pack purchase.
 - [x] **P6-02: Build the smoke action**
-  - Let the user select either an owned active pack or a shared admin brand.
-  - Decrement inventory only for an owned pack; direct brand logs do not consume a pack.
+  - Put a prominent **I smoked** action on Home, then offer an owned active pack or **From a friend**.
+  - Allow a friend log to include an optional active shared brand.
+  - Decrement inventory only for a personal-pack log; friend logs do not change inventory or wallet balance.
   - Disable the action while pending; use a confirmation step and idempotent request ID to prevent accidental duplicate logs.
   - Keep the action accessible by keyboard and touch.
 - [x] **P6-03: Implement transactional smoke RPC**
-  - Accept a request ID and exactly one source: owned `pack_id` or valid shared `brand_id`.
-  - Verify authentication and pack ownership for pack-based logs.
+  - Accept an idempotency request ID for every log.
+  - Verify authentication and pack ownership for personal-pack logs.
+  - Validate an optional active brand for friend logs; save these with `source_type = friend` and no pack.
   - Lock the user's profile row and active pack row before changing state.
-  - Reject finished or empty packs; do not mutate inventory for brand-based logs.
+  - Reject finished or empty packs; do not mutate inventory or wallet for friend logs.
   - Insert the smoke log atomically with correct `source_type`, `brand_id`, and `is_turbo`.
   - Trigger Turbo at `window_count >= configured_limit` and create an event only if no unexpired active cooldown exists.
   - Return the authoritative updated pack and log.
@@ -356,7 +359,7 @@ The Phase 6 migration is applied only to local Supabase and generated database t
 
 ### Exit criteria
 
-- A confirmed action creates exactly one log; pack-source logs decrement exactly one owned pack, while direct brand logs do not change inventory.
+- A confirmed action creates exactly one log; personal-pack logs decrement exactly one owned pack, while friend logs—with or without a brand—do not change inventory or wallet.
 - [x] Failed requests do not show success or change authoritative counts.
 - [x] Dashboard counters match database results after refresh.
 - [ ] Interactive local acceptance is still required before Phase 6 release acceptance.
@@ -365,7 +368,7 @@ The Phase 6 migration is applied only to local Supabase and generated database t
 
 ### Implementation status
 
-The local statistics migration adds an authenticated, `SECURITY INVOKER` RPC that scopes results to `auth.uid()`, groups dates and hours in the profile's validated time zone, and returns day/week/month/all-time cigarette and saved-purchase totals, wallet balance, daily averages, an explicitly estimated purchase cost per cigarette, and bounded chart series. Summary totals use the user/time indexes; daily, monthly, and hourly chart queries constrain timestamps to their local-calendar windows. The Stats screen has accessible period radio controls, separate spending and wallet figures, explanatory estimate/average labels, bounded bar charts with text values, and loading/error/empty states. PGlite covers exact Monday and month boundaries, a spring DST transition, owner isolation, empty history, purchase-only and missing-pack-size cases, and 1,000 smoke logs. `npm test` currently passes 46 Jest tests and 61 PGlite checks. Two Phase 7 pgTAP assertions have been added, bringing that suite to 62; the updated pgTAP command was attempted but did not return after 180 seconds and was stopped. Hosted deployment and interactive local UI acceptance remain outstanding.
+The local statistics migration adds an authenticated, `SECURITY INVOKER` RPC that scopes results to `auth.uid()`, groups dates and hours in the profile's validated time zone, and returns day/week/month/all-time cigarette and saved-purchase totals, wallet balance, daily averages, an explicitly estimated purchase cost per cigarette, and bounded chart series. Summary totals use the user/time indexes; daily, monthly, and hourly chart queries constrain timestamps to their local-calendar windows. The Stats screen has accessible period radio controls, separate spending and wallet figures, explanatory estimate/average labels, bounded bar charts with text values, and loading/error/empty states. PGlite covers exact Monday and month boundaries, a spring DST transition, owner isolation, empty history, purchase-only and missing-pack-size cases, and 1,000 smoke logs. The latest `npm test` run passes 57 Jest tests and 79 PGlite checks. The 69-assertion local pgTAP suite has 5 failures tracked under Phase 2, including statistics, wallet, and purchase checks. Hosted deployment and interactive local UI acceptance remain outstanding.
 
 ### Tasks
 
@@ -411,7 +414,7 @@ Manual UI acceptance and hosted deployment remain release follow-ups; they are n
 
 The local Phase 8 implementation adds the authenticated `coffee_timer_action` RPC and a protected Coffee Mode screen. Server-side checks enforce ownership, valid transitions, one open timer, positive values, and time/count pause-resume semantics. The screen supports time and cigarette-count goals, named presets, progress, pause/resume/reset/stop, and optional notification permission. Count completion is returned by smoke logging once; time notifications are reconciled on session restore and app foreground, canceled on timer changes and logout, and fall back to an in-app alert while active when native permission is unavailable. Web and device background delivery limitations are described in the UI and README.
 
-The new migration is covered by PGlite; it has not yet been applied to the local Supabase stack or deployed to hosted projects. `npm test` passes 57 Jest tests and 76 PGlite checks. The Expo web export validates bundling only, not interactive acceptance. Local notification delivery, app reload, and accessibility still require manual testing on target devices.
+The Coffee migration is applied to local Supabase and covered by PGlite; no feature migrations have been deployed to hosted projects. The latest `npm test` run passes 57 Jest tests and 79 PGlite checks. The Expo web export validates bundling only, not interactive acceptance. Local notification delivery, app reload, and accessibility still require manual testing on target devices.
 
 ### Tasks
 

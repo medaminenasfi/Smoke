@@ -401,6 +401,10 @@ export type Database = {
         Args: { p_brand_id?: string; p_pack_id?: string; p_request_id: string };
         Returns: Json;
       };
+      log_friend_cigarette: {
+        Args: { p_brand_id?: string; p_request_id: string };
+        Returns: Json;
+      };
       set_active_pack: { Args: { p_pack_id: string }; Returns: Json };
     };
     Enums: {

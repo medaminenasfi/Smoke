@@ -34,6 +34,7 @@ export default function SettingsScreen() {
         <AppText accessibilityLabel="Signed-in email">
           {session?.user.email ?? 'Signed in'}
         </AppText>
+        <AppButton label="Browse shared brands" href="/brands" />
         <AppButton label="Coffee Mode" href="../coffee" />
         {isAdmin && profileRoleStatus === 'ready' ? (
           <AppButton label="Manage shared brands" href="/admin/brands" />

@@ -2,18 +2,18 @@ import 'react-native-reanimated';
 
 import { DarkTheme, DefaultTheme, ThemeProvider } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useColorScheme } from 'react-native';
 
 import { ConfigurationScreen } from '@/components/common';
 import { AuthProvider } from '@/features/auth/AuthProvider';
 import { AuthRouter } from '@/features/auth/AuthRouter';
 import { AppProviders } from '@/features/app/AppProviders';
 import { readPublicAppConfig } from '@/lib/app-config';
+import { useAppColorScheme } from '@/styles/useAppColors';
 
 export { ErrorBoundary } from 'expo-router';
 
 export default function RootLayout() {
-  const colorScheme = useColorScheme();
+  const colorScheme = useAppColorScheme();
   const config = readPublicAppConfig({
     EXPO_PUBLIC_SUPABASE_URL: process.env.EXPO_PUBLIC_SUPABASE_URL,
     EXPO_PUBLIC_SUPABASE_ANON_KEY: process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY,

@@ -922,6 +922,47 @@ async function run() {
         turboEvents.rows[0].count === 1,
       'active Turbo cooldown does not create duplicate events',
     );
+    const friendRequestId = 'a1000000-0000-4000-8000-000000000011';
+    const friendLog = await database.query(
+      'select public.log_friend_cigarette($1, null) as result',
+      [friendRequestId],
+    );
+    check(
+      friendLog.rows[0].result.log.source_type === 'friend' &&
+        friendLog.rows[0].result.log.brand_id === null &&
+        friendLog.rows[0].result.log.pack_id === null,
+      'friend smoke logs support an unknown brand without a pack',
+    );
+    const friendBrandRequestId = 'a1000000-0000-4000-8000-000000000012';
+    const friendBrandLog = await database.query(
+      'select public.log_friend_cigarette($1, $2) as result',
+      [friendBrandRequestId, brandA],
+    );
+    const repeatedFriendBrandLog = await database.query(
+      'select public.log_friend_cigarette($1, $2) as result',
+      [friendBrandRequestId, brandA],
+    );
+    const friendPackBalance = await database.query(
+      'select cigarettes_remaining from public.packs where id = $1',
+      [packB],
+    );
+    check(
+      friendBrandLog.rows[0].result.log.source_type === 'friend' &&
+        friendBrandLog.rows[0].result.log.brand_id === brandA &&
+        friendBrandLog.rows[0].result.log.pack_id === null &&
+        repeatedFriendBrandLog.rows[0].result.duplicate === true &&
+        friendPackBalance.rows[0].cigarettes_remaining === 20,
+      'branded friend logs retry safely without changing personal inventory',
+    );
+    await expectDatabaseError(
+      database,
+      {
+        sql: 'select public.log_friend_cigarette($1, null)',
+        params: [friendBrandRequestId],
+      },
+      /Request ID was already used for a different smoke source/,
+    );
+    check(true, 'friend requests cannot be reused with a different brand');
     await database.query('select public.set_active_pack($1)', [packB]);
     await database.exec(
       `reset role; update public.packs
@@ -991,25 +1032,13 @@ async function run() {
       database,
       {
         sql: `select public.log_cigarette(
-          'a1000000-0000-4000-8000-000000000009',
-          null,
-          null
-        )`,
-      },
-      /exactly one smoke source/,
-    );
-    check(true, 'smoke logging rejects a request without a source');
-    await expectDatabaseError(
-      database,
-      {
-        sql: `select public.log_cigarette(
           'a1000000-0000-4000-8000-000000000010',
           $1,
           $2
         )`,
         params: [packB, brandA],
       },
-      /exactly one smoke source/,
+      /at most one smoke source/,
     );
     check(true, 'smoke logging rejects ambiguous sources');
     await database.query(
@@ -1081,6 +1110,17 @@ async function run() {
       /permission denied/,
     );
     check(true, 'anonymous users cannot execute the smoke logging RPC');
+    await expectDatabaseError(
+      database,
+      {
+        sql: `select public.log_friend_cigarette(
+          'a1000000-0000-4000-8000-000000000013',
+          null
+        )`,
+      },
+      /permission denied/,
+    );
+    check(true, 'anonymous users cannot execute the friend logging RPC');
 
     await database.exec('reset role');
     await database.query('insert into auth.users (id) values ($1)', [userG]);
@@ -1333,7 +1373,7 @@ async function run() {
       'account deletion cascades user-owned data',
     );
     check(
-      Number(deletion.rows[0].other_user_logs) === 5,
+      Number(deletion.rows[0].other_user_logs) === 7,
       'account deletion preserves other users data',
     );
 

@@ -1,3 +1,4 @@
+import { Ionicons } from '@expo/vector-icons';
 import { Tabs } from 'expo-router';
 
 import { useCoffeeTimerLifecycle } from '@/features/coffee/use-coffee-notifications';
@@ -11,7 +12,7 @@ export default function TabLayout() {
     <Tabs
       screenOptions={{
         headerShown: false,
-        tabBarIcon: () => null,
+        tabBarShowLabel: true,
         tabBarActiveTintColor: colors.primary,
         tabBarInactiveTintColor: colors.muted,
         tabBarStyle: {
@@ -21,10 +22,58 @@ export default function TabLayout() {
         tabBarLabelStyle: { fontWeight: '600' },
       }}
     >
-      <Tabs.Screen name="index" options={{ title: 'Home' }} />
-      <Tabs.Screen name="packs" options={{ title: 'Packs' }} />
-      <Tabs.Screen name="stats" options={{ title: 'Stats' }} />
-      <Tabs.Screen name="settings" options={{ title: 'Settings' }} />
+      <Tabs.Screen
+        name="index"
+        options={{
+          title: 'Home',
+          tabBarIcon: ({ focused, size }) => (
+            <Ionicons
+              name={focused ? 'home' : 'home-outline'}
+              size={size}
+              color={focused ? colors.primary : colors.muted}
+            />
+          ),
+        }}
+      />
+      <Tabs.Screen
+        name="packs"
+        options={{
+          title: 'Packs',
+          tabBarIcon: ({ focused, size }) => (
+            <Ionicons
+              name={focused ? 'cube' : 'cube-outline'}
+              size={size}
+              color={focused ? colors.primary : colors.muted}
+            />
+          ),
+        }}
+      />
+      <Tabs.Screen
+        name="stats"
+        options={{
+          title: 'Stats',
+          tabBarIcon: ({ focused, size }) => (
+            <Ionicons
+              name={focused ? 'stats-chart' : 'stats-chart-outline'}
+              size={size}
+              color={focused ? colors.primary : colors.muted}
+            />
+          ),
+        }}
+      />
+      <Tabs.Screen
+        name="settings"
+        options={{
+          title: 'Settings',
+          tabBarIcon: ({ focused, size }) => (
+            <Ionicons
+              name={focused ? 'settings' : 'settings-outline'}
+              size={size}
+              color={focused ? colors.primary : colors.muted}
+            />
+          ),
+        }}
+      />
       <Tabs.Screen name="coffee" options={{ href: null }} />
     </Tabs>
   );

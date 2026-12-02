@@ -163,13 +163,22 @@ export async function listSmokeHistory(
 export async function logCigarette(
   client: SmokeClient,
   requestId: string,
-  source: { type: 'pack'; packId: string } | { type: 'brand'; brandId: string },
+  source:
+    | { type: 'pack'; packId: string }
+    | { type: 'friend'; brandId: string | null },
 ): Promise<Database['public']['Functions']['log_cigarette']['Returns']> {
-  const args =
+  const { data, error } =
     source.type === 'pack'
-      ? { p_request_id: requestId, p_pack_id: source.packId }
-      : { p_request_id: requestId, p_brand_id: source.brandId };
-  const { data, error } = await client.rpc('log_cigarette', args);
+      ? await client.rpc('log_cigarette', {
+          p_request_id: requestId,
+          p_pack_id: source.packId,
+        })
+      : await client.rpc(
+          'log_friend_cigarette',
+          source.brandId === null
+            ? { p_request_id: requestId }
+            : { p_request_id: requestId, p_brand_id: source.brandId },
+        );
 
   if (error) {
     throw new Error(getSmokeOperationMessage(error, 'record cigarette'));
