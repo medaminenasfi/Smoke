@@ -1,7 +1,7 @@
 begin;
 
 create extension if not exists pgtap with schema extensions;
-select extensions.plan(22);
+select extensions.plan(52);
 
 insert into auth.users (
   id,
@@ -106,6 +106,14 @@ values (
   '80000000-0000-4000-8000-000000000008'
 );
 
+insert into public.wallet_entries (user_id, entry_type, amount, request_id)
+values (
+  '20000000-0000-4000-8000-000000000002',
+  'top_up',
+  50,
+  '90000000-0000-4000-8000-000000000010'
+);
+
 insert into public.coffee_timers (user_id, rule_type, rule_value)
 values ('10000000-0000-4000-8000-000000000001', 'time', 20);
 
@@ -185,6 +193,189 @@ select extensions.is(
 );
 
 select extensions.is(
+  (select balance from public.wallet_balances),
+  15::numeric,
+  'wallet balances show only the authenticated users balance'
+);
+
+select extensions.ok(
+  public.add_wallet_topup(
+    'a2000000-0000-4000-8000-000000000001',
+    2.50
+  ) ->> 'duplicate' = 'false'
+  and public.add_wallet_topup(
+    'a2000000-0000-4000-8000-000000000001',
+    2.50
+  ) ->> 'duplicate' = 'true'
+  and (
+    select balance = 17.5
+    from public.wallet_balances
+    where user_id = '10000000-0000-4000-8000-000000000001'
+  ),
+  'wallet top-ups credit the balance once and support safe retries'
+);
+
+select extensions.throws_ok(
+  $$select public.add_wallet_topup(
+    'a2000000-0000-4000-8000-000000000001',
+    3
+  )$$,
+  'P0001',
+  'Request ID was already used for a different top-up',
+  'top-up request IDs cannot be reused with changed amounts'
+);
+
+select extensions.throws_ok(
+  $$select public.add_wallet_topup(
+    'a2000000-0000-4000-8000-000000000002',
+    1.001
+  )$$,
+  'P0001',
+  'Request ID and a positive amount with at most two decimals are required',
+  'top-ups reject values with more than two decimal places'
+);
+
+select extensions.throws_ok(
+  $$select public.add_wallet_topup(
+    'a2000000-0000-4000-8000-000000000011',
+    0
+  )$$,
+  'P0001',
+  'Request ID and a positive amount with at most two decimals are required',
+  'top-ups reject zero amounts'
+);
+
+select extensions.ok(
+  public.buy_pack(
+    'a2000000-0000-4000-8000-000000000003',
+    '30000000-0000-4000-8000-000000000003',
+    12.50
+  ) -> 'pack' ->> 'cigarettes_initial' = '20'
+  and public.buy_pack(
+    'a2000000-0000-4000-8000-000000000003',
+    '30000000-0000-4000-8000-000000000003',
+    12.50
+  ) ->> 'duplicate' = 'true'
+  and (
+    select count(*) = 1
+    from public.purchases
+    where user_id = '10000000-0000-4000-8000-000000000001'
+      and request_id = 'a2000000-0000-4000-8000-000000000003'
+  )
+  and (
+    select balance = 5
+    from public.wallet_balances
+    where user_id = '10000000-0000-4000-8000-000000000001'
+  ),
+  'pack purchases create inventory and debit the wallet exactly once'
+);
+
+select extensions.ok(
+  public.buy_pack(
+    'a2000000-0000-4000-8000-000000000010',
+    '30000000-0000-4000-8000-000000000003',
+    1
+  ) ->> 'active_pack_id' = (
+    select pack_id::text
+    from public.purchases
+    where request_id = 'a2000000-0000-4000-8000-000000000003'
+  ),
+  'later purchases do not silently switch the selected active pack'
+);
+
+select extensions.throws_ok(
+  $$select public.buy_pack(
+    'a2000000-0000-4000-8000-000000000003',
+    '30000000-0000-4000-8000-000000000003',
+    11
+  )$$,
+  'P0001',
+  'Request ID was already used for a different purchase',
+  'purchase request IDs cannot be reused with changed details'
+);
+
+select extensions.throws_ok(
+  $$select public.buy_pack(
+    'a2000000-0000-4000-8000-000000000004',
+    '30000000-0000-4000-8000-000000000003',
+    1.001
+  )$$,
+  'P0001',
+  'Request ID, brand, and a positive amount with at most two decimals are required',
+  'purchases reject prices with more than two decimal places'
+);
+
+select extensions.throws_ok(
+  $$select public.buy_pack(
+    'a2000000-0000-4000-8000-000000000012',
+    '30000000-0000-4000-8000-000000000003',
+    0
+  )$$,
+  'P0001',
+  'Request ID, brand, and a positive amount with at most two decimals are required',
+  'purchases reject zero prices'
+);
+
+select extensions.is(
+  public.set_active_pack(
+    '40000000-0000-4000-8000-000000000004'
+  ) ->> 'active_pack_id',
+  '40000000-0000-4000-8000-000000000004',
+  'users can select an owned active pack'
+);
+
+select extensions.throws_ok(
+  $$select public.set_active_pack(
+    '50000000-0000-4000-8000-000000000005'
+  )$$,
+  'P0001',
+  'Active pack not found',
+  'users cannot select another users pack'
+);
+
+reset role;
+update public.packs
+set status = 'finished',
+    cigarettes_remaining = 0,
+    finished_at = now()
+where id = '40000000-0000-4000-8000-000000000004';
+set local role authenticated;
+select set_config('request.jwt.claim.sub', '10000000-0000-4000-8000-000000000001', true);
+
+select extensions.is(
+  (
+    select active_pack_id
+    from public.profiles
+    where id = '10000000-0000-4000-8000-000000000001'
+  ),
+  null::uuid,
+  'finishing the selected pack clears the active pack'
+);
+
+select extensions.throws_ok(
+  $$select public.buy_pack(
+    'a2000000-0000-4000-8000-000000000005',
+    '30000000-0000-4000-8000-000000000003',
+    6
+  )$$,
+  'P0001',
+  'Insufficient wallet balance',
+  'purchases above the available balance are rejected'
+);
+
+select extensions.is(
+  jsonb_build_array(
+    (select count(*) from public.packs where user_id = '10000000-0000-4000-8000-000000000001'),
+    (select count(*) from public.purchases where user_id = '10000000-0000-4000-8000-000000000001'),
+    (select count(*) from public.wallet_entries
+      where user_id = '10000000-0000-4000-8000-000000000001'
+        and entry_type = 'purchase')
+  ),
+  '[3, 3, 3]'::jsonb,
+  'an insufficient purchase creates no pack, purchase, or debit'
+);
+
+select extensions.is(
   (select count(*)::integer from public.brands),
   1,
   'regular users can read active brands only'
@@ -204,6 +395,19 @@ select extensions.throws_ok(
   '42501',
   null,
   'clients cannot write private inventory directly'
+);
+
+select extensions.throws_ok(
+  $$insert into public.wallet_entries (user_id, entry_type, amount, request_id)
+    values (
+      '10000000-0000-4000-8000-000000000001',
+      'top_up',
+      100,
+      'a2000000-0000-4000-8000-000000000006'
+    )$$,
+  '42501',
+  null,
+  'clients cannot directly write wallet entries'
 );
 
 select extensions.throws_ok(
@@ -247,6 +451,23 @@ where id = '20000000-0000-4000-8000-000000000002';
 set local role authenticated;
 select set_config('request.jwt.claim.sub', '20000000-0000-4000-8000-000000000002', true);
 
+select extensions.throws_ok(
+  $$select public.buy_pack(
+    'a2000000-0000-4000-8000-000000000007',
+    '30000000-0000-4000-8000-000000000003',
+    51
+  )$$,
+  'P0001',
+  'Insufficient wallet balance',
+  'admin privileges do not bypass the users wallet balance'
+);
+
+select extensions.is(
+  (select count(*)::integer from public.packs where user_id = '20000000-0000-4000-8000-000000000002'),
+  1,
+  'failed purchases do not create packs for users without funds'
+);
+
 select extensions.is(
   (select count(*)::integer from public.brands),
   2,
@@ -275,8 +496,107 @@ select extensions.is(
 );
 
 select extensions.is(
+  public.log_cigarette(
+    'a1000000-0000-4000-8000-000000000001',
+    null,
+    '30000000-0000-4000-8000-000000000003'
+  ) -> 'log' ->> 'source_type',
+  'admin_brand',
+  'direct brand smoke logs use the admin brand source'
+);
+
+select extensions.is(
+  (
+    select cigarettes_remaining
+    from public.packs
+    where id = '50000000-0000-4000-8000-000000000005'
+  ),
+  20,
+  'direct brand smoke logs do not consume a pack'
+);
+
+select extensions.ok(
+  public.log_cigarette(
+    'a1000000-0000-4000-8000-000000000001',
+    null,
+    '30000000-0000-4000-8000-000000000003'
+  ) ->> 'duplicate' = 'true'
+  and (
+    select count(*) = 1
+    from public.smoke_logs
+    where user_id = '20000000-0000-4000-8000-000000000002'
+      and request_id = 'a1000000-0000-4000-8000-000000000001'
+  ),
+  'smoke log retries return the saved record without duplicating it'
+);
+
+with threshold_result as materialized (
+  select public.log_cigarette(
+    'a1000000-0000-4000-8000-000000000002',
+    null,
+    '30000000-0000-4000-8000-000000000003'
+  ) as response
+)
+select extensions.ok(
+  (select response ->> 'window_count' = '3'
+     and response ->> 'turbo_started' = 'true'
+   from threshold_result),
+  'Turbo starts when the inclusive cigarette threshold is reached'
+);
+
+with cooldown_result as materialized (
+  select public.log_cigarette(
+    'a1000000-0000-4000-8000-000000000003',
+    null,
+    '30000000-0000-4000-8000-000000000003'
+  ) as response
+)
+select extensions.ok(
+  (select response ->> 'turbo_active' = 'true'
+      and response ->> 'turbo_started' = 'false'
+   from cooldown_result)
+  and (
+    select count(*) = 1
+    from public.turbo_events
+    where user_id = '20000000-0000-4000-8000-000000000002'
+  ),
+  'active Turbo cooldown does not create duplicate events'
+);
+
+update public.brands
+set is_active = false
+where id = '30000000-0000-4000-8000-000000000003';
+
+select extensions.ok(
+  exists (
+    select 1
+    from public.brands
+    where id = '30000000-0000-4000-8000-000000000003'
+      and not is_active
+  )
+  and (
+    select count(*) = 3
+    from public.smoke_logs
+    where user_id = '20000000-0000-4000-8000-000000000002'
+      and brand_id = '30000000-0000-4000-8000-000000000003'
+  ),
+  'archiving a brand preserves existing smoke history'
+);
+
+select extensions.throws_ok(
+  $$select public.log_cigarette(
+    'a1000000-0000-4000-8000-000000000004',
+    null,
+    '30000000-0000-4000-8000-000000000003'
+  )$$,
+  'P0001',
+  'Brand not found',
+  'archived brands cannot be used for new smoke logs'
+);
+
+select extensions.is(
   (select count(*)::integer from public.smoke_logs),
-  1,
+  4,
   'admin privileges do not grant access to other users private data'
 );
 
@@ -290,10 +610,58 @@ select extensions.throws_ok(
 );
 
 select extensions.throws_ok(
+  'select * from public.wallet_balances',
+  '42501',
+  null,
+  'anonymous users cannot read wallet balances'
+);
+
+select extensions.throws_ok(
   'select public.is_admin()',
   '42501',
   null,
   'anonymous users cannot execute the admin helper'
+);
+
+select extensions.throws_ok(
+  $$select public.log_cigarette(
+    'a1000000-0000-4000-8000-000000000005',
+    null,
+    '30000000-0000-4000-8000-000000000003'
+  )$$,
+  '42501',
+  null,
+  'anonymous users cannot execute the smoke logging RPC'
+);
+
+select extensions.throws_ok(
+  $$select public.add_wallet_topup(
+    'a2000000-0000-4000-8000-000000000008',
+    10
+  )$$,
+  '42501',
+  null,
+  'anonymous users cannot execute the wallet top-up RPC'
+);
+
+select extensions.throws_ok(
+  $$select public.buy_pack(
+    'a2000000-0000-4000-8000-000000000009',
+    '30000000-0000-4000-8000-000000000003',
+    1
+  )$$,
+  '42501',
+  null,
+  'anonymous users cannot execute the purchase RPC'
+);
+
+select extensions.throws_ok(
+  $$select public.set_active_pack(
+    '50000000-0000-4000-8000-000000000005'
+  )$$,
+  '42501',
+  null,
+  'anonymous users cannot execute the pack selection RPC'
 );
 
 reset role;

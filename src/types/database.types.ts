@@ -142,6 +142,7 @@ export type Database = {
       };
       profiles: {
         Row: {
+          active_pack_id: string | null;
           created_at: string;
           display_name: string | null;
           id: string;
@@ -154,6 +155,7 @@ export type Database = {
         };
         ComputedFields: never;
         Insert: {
+          active_pack_id?: string | null;
           created_at?: string;
           display_name?: string | null;
           id: string;
@@ -165,6 +167,7 @@ export type Database = {
           updated_at?: string;
         };
         Update: {
+          active_pack_id?: string | null;
           created_at?: string;
           display_name?: string | null;
           id?: string;
@@ -175,7 +178,15 @@ export type Database = {
           turbo_window_minutes?: number;
           updated_at?: string;
         };
-        Relationships: [];
+        Relationships: [
+          {
+            foreignKeyName: 'profiles_active_pack_fk';
+            columns: ['id', 'active_pack_id'];
+            isOneToOne: false;
+            referencedRelation: 'packs';
+            referencedColumns: ['user_id', 'id'];
+          },
+        ];
       };
       purchases: {
         Row: {
@@ -347,10 +358,30 @@ export type Database = {
       };
     };
     Views: {
-      [_ in never]: never;
+      wallet_balances: {
+        Row: {
+          balance: number | null;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Relationships: [];
+      };
     };
     Functions: {
+      add_wallet_topup: {
+        Args: { p_amount: number; p_request_id: string };
+        Returns: Json;
+      };
+      buy_pack: {
+        Args: { p_amount: number; p_brand_id: string; p_request_id: string };
+        Returns: Json;
+      };
       is_admin: { Args: Record<PropertyKey, never>; Returns: boolean };
+      log_cigarette: {
+        Args: { p_brand_id?: string; p_pack_id?: string; p_request_id: string };
+        Returns: Json;
+      };
+      set_active_pack: { Args: { p_pack_id: string }; Returns: Json };
     };
     Enums: {
       [_ in never]: never;

@@ -5,7 +5,7 @@ const prettier = require('prettier');
 
 async function main() {
   const generatedTypes = execSync(
-    'npx --yes supabase@latest gen types typescript --schema public',
+    'npx --yes supabase@latest gen types typescript --schema public --remote=postgresql://postgres:postgres@127.0.0.1:54322/postgres',
     {
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'inherit'],

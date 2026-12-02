@@ -130,7 +130,7 @@ The GitHub Actions workflow is configured to repeat the local checks. Its hosted
 
 ### Current progress
 
-The local Supabase PostgreSQL 17 stack is running. The initial migration applies cleanly after a fresh database reset, schema lint passes, all 22 local pgTAP integration tests pass, and generated database types are wired into the client. The initial migration has also been applied to the hosted Dev and Prod projects; remote schema lint passed on both. The remote Dev pgTAP command did not return a test summary, and hosted Auth URL/provider settings have not been verified, so P2-01 remains in progress.
+The local PostgreSQL endpoint is reachable. The latest `npm test` passes 35 Jest tests and 42 PGlite migration/RLS checks, and `npm run db:types` generated types from the local database after the Phase 5 migration. An earlier 50-assertion pgTAP run did not return after 120 seconds; the current 52-assertion suite has not been run. A separate local concurrency test confirmed that two simultaneous $7 purchases against a $10 wallet produce one pack, one purchase, and a $3 balance; temporary fixtures were deleted. Only the initial schema migration has been applied to hosted Dev and Prod and remote schema lint passed on both. Feature migrations, hosted Auth URL/provider settings, and a passing remote Dev pgTAP run remain unverified, so P2-01 remains in progress.
 
 ### Tasks
 
@@ -198,33 +198,38 @@ The local Supabase PostgreSQL 17 stack is running. The initial migration applies
 
 ## 7. Phase 3 — Authentication and Account Lifecycle
 
+### Implementation status
+
+Signup, login, session restoration, protected routing, password reset, logout, and auth-service/validation tests are implemented. The automated test suite passes. The local email-confirmation and password-reset flows, reload/session restoration, logout, and account-switch behavior still need manual acceptance against local Supabase; keep the exit criteria open until those flows are exercised.
+
 ### Tasks
 
-- [ ] **P3-01: Implement signup**
+- [x] **P3-01: Implement signup**
   - Validate email and password.
   - Display clear errors for invalid input, duplicate account, and network failures.
   - Show email verification guidance if confirmation is enabled.
-- [ ] **P3-02: Implement login**
+- [x] **P3-02: Implement login**
   - Persist Supabase session using the supported client behavior.
   - Handle invalid credentials and locked/unverified account states.
-- [ ] **P3-03: Implement session restoration**
+- [x] **P3-03: Implement session restoration**
   - Restore the session on reload.
   - Handle expired sessions and token refresh.
   - Avoid rendering protected data before the session state is resolved.
-- [ ] **P3-04: Protect routes**
+- [x] **P3-04: Protect routes**
   - Redirect signed-out visitors to login.
   - Return users to their intended route after login when safe.
   - Restrict admin routes using server-derived profile role and RLS.
-- [ ] **P3-05: Implement password reset**
+- [x] **P3-05: Implement password reset**
   - Request reset email.
   - Handle callback route and password update.
   - Display success and failure states without exposing account-existence details unnecessarily.
-- [ ] **P3-06: Implement logout**
+- [x] **P3-06: Implement logout**
   - End the session.
   - Clear cached private query data.
   - Return to the public login route.
-- [ ] **P3-07: Add auth tests**
-  - Signup, login, reset, logout, session restoration, and protected-route behavior.
+- [ ] **P3-07: Complete auth test coverage**
+  - [x] Test auth-service operations, validation, and safe return destinations.
+  - [ ] Add automated coverage for session restoration and protected-route behavior.
 
 ### Exit criteria
 
@@ -233,26 +238,30 @@ The local Supabase PostgreSQL 17 stack is running. The initial migration applies
 
 ## 8. Phase 4 — Shared Brands and Admin
 
+### Implementation status
+
+The shared catalog, searchable user view, admin create/edit/archive screens, and direct-brand logging RPC are implemented. The automated Jest, PGlite migration/RLS, typecheck, lint, formatting, and web export checks pass. The local 50-assertion pgTAP runner did not return after 120 seconds, and interactive admin/user acceptance has not been performed. The Phase 4 migration has not been applied to hosted Dev or Prod.
+
 ### Tasks
 
-- [ ] **P4-01: Build shared brand read experience**
+- [x] **P4-01: Build shared brand read experience**
   - Display brand name, reference price when available, and pack size.
   - Add loading, empty, and search states.
-- [ ] **P4-02: Build admin brand list**
+- [x] **P4-02: Build admin brand list**
   - Display current brands and relevant pack-size/price details.
   - Confirm before archiving a brand.
-- [ ] **P4-03: Build create and edit forms**
+- [x] **P4-03: Build create and edit forms**
   - Validate unique name, positive pack size, and non-negative optional price.
   - Show database constraint errors in a human-readable way.
-- [ ] **P4-04: Define brand archive behavior**
+- [x] **P4-04: Define brand archive behavior**
   - Preserve historical data when a brand is no longer available.
   - Set `is_active = false` instead of deleting a brand with existing references.
   - Keep archived brands visible to admins but unavailable for new user selections.
   - Do not cascade-delete user logs, packs, or purchases.
-- [ ] **P4-05: Define direct brand logging**
+- [x] **P4-05: Define direct brand logging**
   - Let the user select an admin brand as a smoke source without creating a hidden pack.
   - Store the brand on the smoke log; leave personal pack inventory unchanged.
-- [ ] **P4-06: Test role boundaries**
+- [x] **P4-06: Test role boundaries**
   - Hide admin navigation for non-admins as a UX measure.
   - Confirm RLS still rejects non-admin mutations even when requests are made directly.
 
@@ -264,43 +273,47 @@ The local Supabase PostgreSQL 17 stack is running. The initial migration applies
 
 ## 9. Phase 5 — Packs and Purchases
 
+### Implementation status
+
+The local migration adds an owner-safe active-pack reference, an invoker-secure wallet balance view, append-only idempotent wallet top-ups, an atomic idempotent pack purchase RPC, and a validated pack-selection RPC. The Packs screen lists active and finished packs, shows the wallet ledger and balance, supports self-recorded top-ups and brand-based purchases, previews the resulting balance/shortfall, and persists the selected active pack. The Phase 5 database migration is applied locally and generated types are current. Jest, PGlite migration/RLS, TypeScript, lint, formatting, and web-build checks pass. The local concurrency test prevented overspending as expected. Interactive Phase 5 acceptance and a completed pgTAP run remain outstanding; neither Phase 4 nor Phase 5 migrations have been deployed to hosted Dev or Prod. Wallet top-ups record user-entered budget credits; they do not process or verify payments. The product specification has not selected a currency, so the UI currently displays amounts with two decimal places and no currency symbol.
+
 ### Tasks
 
-- [ ] **P5-01: Build pack list**
+- [x] **P5-01: Build pack list**
   - Show active and finished packs separately.
   - Show brand, remaining/initial cigarettes, purchase date, and paid price where available.
   - Allow a user to select an active pack for the dashboard.
-- [ ] **P5-02: Build buy-pack form**
+- [x] **P5-02: Build buy-pack form**
   - Select an active shared brand and display its configured pack size.
   - Use the brand's configured pack size for the new pack.
   - Enter and validate actual price paid.
-- [ ] **P5-03: Build wallet top-up flow**
+- [x] **P5-03: Build wallet top-up flow**
   - Let a user add a positive amount and show the ledger and available balance.
   - Top-ups are append-only credits; clients cannot directly insert or edit ledger rows.
-- [ ] **P5-04: Implement atomic purchase operation**
+- [x] **P5-04: Implement atomic purchase operation**
   - Create the purchase, new pack, and matching wallet debit in one database transaction/RPC.
   - Lock the user's profile row before checking balance so concurrent purchases cannot overspend.
   - Reject purchases above the available balance.
   - Accept an idempotency request ID and return the prior result on retries.
   - Associate the selected brand and actual paid amount.
   - Return the created pack and purchase record.
-- [ ] **P5-05: Implement pack switching**
+- [x] **P5-05: Implement pack switching**
   - Let users select an active pack.
-  - Persist the selection per user if needed.
-  - Never decrement a pack different from the one the user confirmed.
-- [ ] **P5-06: Handle finished packs**
+  - Persist the selection per user.
+  - Validate ownership and availability on the server; Phase 6 smoke logging will consume only the chosen source.
+- [x] **P5-06: Handle finished packs**
   - Prevent remaining count from going below zero.
-  - Mark a pack finished when the last cigarette is consumed.
-  - Show a clear prompt to select or buy another pack.
-- [ ] **P5-07: Add pack, wallet, and purchase tests**
+  - Clear the active selection when a pack is marked finished and show it in the finished list.
+  - Show an empty active-pack state with a direct route to buying another pack.
+- [x] **P5-07: Add pack, wallet, and purchase tests**
   - Test top-up, sufficient/insufficient balance, concurrent purchases, invalid price, and ownership boundaries.
   - Verify purchase, wallet debit, and pack creation cannot diverge on a failed operation or retry.
 
 ### Exit criteria
 
-- Pack inventory, purchase history, and wallet balance are consistent after refresh.
-- A user cannot create or consume another user's packs.
-- Pack count cannot become negative, including concurrent requests.
+- [x] Pack inventory, purchases, and wallet balance are updated atomically and remain consistent after refresh.
+- [x] A user cannot create or select another user's packs.
+- [ ] Pack consumption cannot become negative, including concurrent smoke requests; complete and test this with Phase 6 smoke logging.
 
 ## 10. Phase 6 — Smoke Logging and Dashboard
 

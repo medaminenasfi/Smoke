@@ -19,15 +19,17 @@ export default function HomeScreen() {
         ]}
       >
         <AppText variant="eyebrow" style={{ color: colors.primary }}>
-          PHASE 1 · APP FOUNDATION
+          PHASE 5 · PACKS AND WALLET
         </AppText>
-        <AppText variant="heading">Your app shell is ready</AppText>
+        <AppText variant="heading">Your packs are ready to manage</AppText>
         <AppText style={{ color: colors.muted }}>
-          Account setup, cigarette logging, packs, wallet, and timer flows will
-          be added in the next development phases.
+          Buy packs from shared brands, choose your active pack, and keep a
+          self-recorded wallet balance. Cigarette logging and timers are still
+          in development.
         </AppText>
       </View>
-      <AppButton label="View pack setup" href="/packs" />
+      <AppButton label="Manage packs and wallet" href="/packs" />
+      <AppButton label="Browse shared brands" href="/brands" />
     </AppScreen>
   );
 }

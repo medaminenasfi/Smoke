@@ -323,6 +323,7 @@ The deferred PWA alternative cannot guarantee browser notifications or backgroun
 | turbo_window_minutes | INTEGER | default 60 |
 | turbo_cooldown_minutes | INTEGER | default 45 |
 | timezone | TEXT | IANA time-zone name, default `Africa/Tunis` |
+| active_pack_id | UUID | nullable reference to an owned active pack, changed through `set_active_pack` |
 | created_at | TIMESTAMPTZ | default now |
 | updated_at | TIMESTAMPTZ | default now |
 
@@ -394,6 +395,8 @@ The deferred PWA alternative cannot guarantee browser notifications or backgroun
 | created_at | TIMESTAMPTZ | default now |
 
 The available balance is `sum(top_up amounts) - sum(purchase amounts)`. Ledger entries are append-only and created through validated RPCs; clients cannot directly edit or delete them.
+
+The `wallet_balances` view uses invoker security so its aggregate honors the caller's `wallet_entries` RLS policy. A missing row means a zero balance.
 
 #### `coffee_timers`
 
@@ -902,6 +905,8 @@ The profile row lock serializes a user's smoke operations so only the first qual
 Admin brand mutations may use direct table writes protected by the admin RLS policies. Archive brands by setting `is_active = false`; do not hard-delete referenced rows.
 
 ### 6.7 Atomic Wallet and Pack Purchase RPCs
+
+The current executable implementation is [20261201000200_pack_purchases.sql](../supabase/migrations/20261201000200_pack_purchases.sql). It adds an owner-safe active-pack reference, the invoker-secure balance view, two-decimal and range validation, idempotent top-ups and purchases, balance serialization through the profile row lock, and the persisted pack-selection RPC. The examples below are design references; use the versioned migration as the source of truth rather than applying these snippets separately.
 
 ```sql
 create or replace function public.buy_pack(

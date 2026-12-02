@@ -1,10 +1,12 @@
 import 'react-native-reanimated';
 
-import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
+import { DarkTheme, DefaultTheme, ThemeProvider } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useColorScheme } from 'react-native';
 
 import { ConfigurationScreen } from '@/components/common';
+import { AuthProvider } from '@/features/auth/AuthProvider';
+import { AuthRouter } from '@/features/auth/AuthRouter';
 import { AppProviders } from '@/features/app/AppProviders';
 import { readPublicAppConfig } from '@/lib/app-config';
 
@@ -22,10 +24,9 @@ export default function RootLayout() {
       <StatusBar style="auto" />
       {config.ok ? (
         <AppProviders>
-          <Stack screenOptions={{ headerShown: false }}>
-            <Stack.Screen name="(tabs)" />
-            <Stack.Screen name="+not-found" />
-          </Stack>
+          <AuthProvider config={config.value}>
+            <AuthRouter />
+          </AuthProvider>
         </AppProviders>
       ) : (
         <AppProviders>
