@@ -143,15 +143,16 @@ Help a person honestly record cigarette use, understand patterns and spending, a
 
 ### 4.7 Coffee Mode
 
-1. Open **Coffee** and select **Time** or **Cigarette count**.
+1. Open **Coffee** from Home or Settings and select **Time** or **Cigarette count**.
 2. Enter a positive interval/count; optionally choose a named preset.
-3. Review the rule and start.
-4. Active timer screen shows remaining time or count progress and **Pause**, **Reset**, **Stop**.
-5. Pausing a time timer saves the remaining duration. Resuming uses a new deadline based on that remainder.
-6. Pausing a count timer saves the current progress. Resuming excludes cigarettes smoked while paused but preserves progress from before the pause.
-7. On threshold, set timer complete once and show an in-app alert. A duplicate request must not duplicate completion/notification.
-8. A single active or paused timer is allowed per user. Starting another timer requires stopping/completing the existing one.
-9. Schedule Expo local notifications for eligible timer alerts; reconcile/cancel schedules when a timer changes, completes, or the user logs out.
+3. Optionally enable timer notifications; request OS permission only after this choice. Explain if permission is denied or the platform does not support background notifications.
+4. Start the timer.
+5. Active timer screen shows remaining time or count progress and **Pause**, **Reset**, **Stop**.
+6. Pausing a time timer saves the remaining duration. Resuming uses a new deadline based on that remainder.
+7. Pausing a count timer saves the current progress. Resuming excludes cigarettes smoked while paused but preserves progress from before the pause.
+8. On threshold, set the timer complete once and show an in-app alert. A duplicate request must not duplicate completion/alert.
+9. A single active or paused timer is allowed per user. Starting another timer completes an expired time timer or requires stopping/completing the existing one.
+10. Schedule Expo local notifications for opted-in eligible time alerts; reconcile/cancel schedules when a timer changes, completes, notifications are disabled, or the user logs out. Web background alerts are unsupported.
 
 ### 4.8 Turbo Mode
 

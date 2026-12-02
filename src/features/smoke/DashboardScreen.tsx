@@ -1,0 +1,608 @@
+import { useEffect, useMemo, useState } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
+
+import {
+  AppButton,
+  AppScreen,
+  AppText,
+  EmptyState,
+  ErrorState,
+  LoadingState,
+} from '@/components/common';
+import { useAuth } from '@/features/auth/AuthProvider';
+import { createRequestId } from '@/features/brands/brand-service';
+import type { Brand } from '@/features/brands/brand-service';
+import { useBrandList } from '@/features/brands/use-brand-queries';
+import type { PackItem } from '@/features/packs/pack-service';
+import { usePackOverview } from '@/features/packs/use-pack-queries';
+import { spacing } from '@/styles/tokens';
+import { useAppColors } from '@/styles/useAppColors';
+
+import { formatElapsedSince, type SmokeHistoryItem } from './smoke-service';
+import {
+  useDashboardSummary,
+  useLogCigarette,
+  useSmokeHistory,
+} from './use-smoke-queries';
+
+type SmokeSource = {
+  type: 'pack' | 'brand';
+  id: string;
+  label: string;
+};
+
+type PendingLog = SmokeSource & { requestId: string };
+
+export function DashboardScreen() {
+  const { session } = useAuth();
+  return <DashboardContent key={session?.user.id ?? 'signed-out'} />;
+}
+
+function DashboardContent() {
+  const colors = useAppColors();
+  const summary = useDashboardSummary();
+  const overview = usePackOverview();
+  const brands = useBrandList();
+  const history = useSmokeHistory();
+  const logMutation = useLogCigarette();
+  const [selectedSource, setSelectedSource] = useState<SmokeSource | null>(
+    null,
+  );
+  const [pendingLog, setPendingLog] = useState<PendingLog | null>(null);
+  const [feedback, setFeedback] = useState<string | null>(null);
+  const [logError, setLogError] = useState<string | null>(null);
+  const [now, setNow] = useState(() => new Date());
+
+  useEffect(() => {
+    const timer = setInterval(() => setNow(new Date()), 60_000);
+    return () => clearInterval(timer);
+  }, []);
+
+  const activePacks = useMemo(
+    () =>
+      overview.data?.packs.filter(
+        (pack) => pack.status === 'active' && pack.cigarettes_remaining > 0,
+      ) ?? [],
+    [overview.data?.packs],
+  );
+  const activePack =
+    activePacks.find((pack) => pack.id === overview.data?.activePackId) ?? null;
+  const currentSource =
+    selectedSource?.type === 'pack' &&
+    !activePacks.some((pack) => pack.id === selectedSource.id)
+      ? null
+      : selectedSource;
+  const currentPendingLog =
+    pendingLog?.type === 'pack' &&
+    !activePacks.some((pack) => pack.id === pendingLog.id)
+      ? null
+      : pendingLog;
+
+  const selectSource = (source: SmokeSource) => {
+    setSelectedSource(source);
+    setPendingLog(null);
+    setFeedback(null);
+    setLogError(null);
+  };
+
+  const prepareLog = () => {
+    if (!currentSource || currentPendingLog) {
+      return;
+    }
+    setFeedback(null);
+    setLogError(null);
+    setPendingLog({ ...currentSource, requestId: createRequestId() });
+  };
+
+  const confirmLog = async () => {
+    if (!currentPendingLog || logMutation.isPending) {
+      return;
+    }
+
+    setLogError(null);
+    try {
+      await logMutation.mutateAsync({
+        requestId: currentPendingLog.requestId,
+        source:
+          currentPendingLog.type === 'pack'
+            ? { type: 'pack', packId: currentPendingLog.id }
+            : { type: 'brand', brandId: currentPendingLog.id },
+      });
+      setFeedback(`Cigarette recorded from ${currentPendingLog.label}.`);
+      setPendingLog(null);
+    } catch (error) {
+      setLogError(
+        error instanceof Error
+          ? error.message
+          : 'Could not record cigarette. Please retry.',
+      );
+    }
+  };
+
+  const clearPendingLog = () => {
+    if (logMutation.isPending) {
+      return;
+    }
+    setPendingLog(null);
+    setLogError(null);
+  };
+
+  const isLoading = summary.isPending || overview.isPending;
+  const hasDashboardError = summary.isError || overview.isError;
+  const isTurboActive =
+    summary.data?.activeTurbo !== null &&
+    summary.data?.activeTurbo !== undefined &&
+    Date.parse(summary.data.activeTurbo.cooldownEndsAt) > now.getTime();
+  const loadMoreError = history.isFetchNextPageError
+    ? 'Could not load additional smoke history. Please retry.'
+    : null;
+
+  return (
+    <AppScreen
+      title="Today"
+      description="Record cigarettes honestly and see your current pattern."
+    >
+      {isLoading ? <LoadingState label="Loading your dashboard" /> : null}
+      {summary.isError ? (
+        <ErrorState
+          title="Could not load today's summary"
+          message={summary.error.message}
+        />
+      ) : null}
+      {overview.isError ? (
+        <ErrorState
+          title="Could not load your packs"
+          message={overview.error.message}
+        />
+      ) : null}
+      {hasDashboardError ? (
+        <AppButton
+          label="Retry dashboard"
+          onPress={() => {
+            void summary.refetch();
+            void overview.refetch();
+          }}
+        />
+      ) : null}
+
+      {summary.data ? (
+        <>
+          <Panel title="Today's count">
+            <AppText variant="title">{summary.data.todayCount}</AppText>
+            <AppText style={{ color: colors.muted }}>
+              {summary.data.todayCount === 1 ? 'cigarette' : 'cigarettes'} today
+            </AppText>
+            <AppText style={{ color: colors.muted }}>
+              Last smoked:{' '}
+              {summary.data.lastSmokedAt
+                ? formatElapsedSince(summary.data.lastSmokedAt, now)
+                : 'No cigarettes recorded yet'}
+            </AppText>
+            {summary.data.lastSmokedAt ? (
+              <AppText style={{ color: colors.muted }}>
+                {new Date(summary.data.lastSmokedAt).toLocaleString(undefined, {
+                  timeZone: summary.data.timezone,
+                })}
+              </AppText>
+            ) : null}
+          </Panel>
+
+          <Panel title="Current pack">
+            {overview.isPending ? (
+              <LoadingState label="Loading your active pack" />
+            ) : overview.data?.activePackId && activePack ? (
+              <>
+                <AppText variant="heading">{getPackLabel(activePack)}</AppText>
+                <AppText style={{ color: colors.muted }}>
+                  {activePack.cigarettes_remaining} of{' '}
+                  {activePack.cigarettes_initial} cigarettes remaining
+                </AppText>
+                <AppButton label="Manage packs" href="/packs" />
+              </>
+            ) : (
+              <>
+                <EmptyState
+                  title="No active pack selected"
+                  message={
+                    activePacks.length > 0
+                      ? 'Choose a pack below, or select one in Packs.'
+                      : 'You can still record from a shared brand, or buy a pack.'
+                  }
+                />
+                <AppButton label="Manage packs" href="/packs" />
+              </>
+            )}
+          </Panel>
+
+          <Panel title="Modes">
+            <AppText
+              style={{
+                color: isTurboActive ? colors.danger : colors.muted,
+                fontWeight: isTurboActive ? '700' : '400',
+              }}
+            >
+              {isTurboActive && summary.data.activeTurbo
+                ? `TURBO active until ${new Date(
+                    summary.data.activeTurbo.cooldownEndsAt,
+                  ).toLocaleTimeString(undefined, {
+                    timeZone: summary.data.timezone,
+                  })}`
+                : 'Turbo: Normal'}
+            </AppText>
+            <AppText style={{ color: colors.muted }}>
+              {getCoffeeModeLabel(summary.data.coffeeTimer, now)}
+            </AppText>
+            <AppButton label="Open Coffee Mode" href="../coffee" />
+          </Panel>
+        </>
+      ) : null}
+
+      <Panel title="Log a cigarette">
+        <AppText style={{ color: colors.muted }}>
+          Choose exactly where it came from. Pack logs use one cigarette;
+          shared-brand logs do not change pack inventory.
+        </AppText>
+        {overview.isPending || overview.isError ? null : activePacks.length ===
+          0 ? (
+          <EmptyState
+            title="No active packs"
+            message="You can log from an active shared brand or buy a pack."
+          />
+        ) : (
+          <View style={styles.sourceList}>
+            {activePacks.map((pack) => (
+              <SourceChoice
+                key={pack.id}
+                label={`${getPackLabel(pack)} · ${pack.cigarettes_remaining} remaining`}
+                selected={
+                  currentSource?.type === 'pack' && currentSource.id === pack.id
+                }
+                onPress={() =>
+                  selectSource({
+                    type: 'pack',
+                    id: pack.id,
+                    label: getPackLabel(pack),
+                  })
+                }
+              />
+            ))}
+          </View>
+        )}
+
+        {brands.isPending ? (
+          <LoadingState label="Loading shared brands" />
+        ) : null}
+        {brands.isError ? (
+          <View style={styles.feedbackGroup}>
+            <ErrorState
+              title="Could not load shared brands"
+              message={brands.error.message}
+            />
+            <AppButton
+              label="Retry brands"
+              onPress={() => void brands.refetch()}
+            />
+          </View>
+        ) : null}
+        {brands.data?.length === 0 ? (
+          <EmptyState
+            title="No shared brands available"
+            message="An administrator can add brands, or you can buy a pack."
+          />
+        ) : null}
+        {brands.data?.length ? (
+          <View style={styles.sourceList}>
+            {brands.data.map((brand) => (
+              <SourceChoice
+                key={brand.id}
+                label={`${brand.name} · shared brand`}
+                selected={
+                  currentSource?.type === 'brand' &&
+                  currentSource.id === brand.id
+                }
+                onPress={() =>
+                  selectSource({
+                    type: 'brand',
+                    id: brand.id,
+                    label: brand.name,
+                  })
+                }
+              />
+            ))}
+          </View>
+        ) : null}
+
+        {feedback ? (
+          <AppText accessibilityRole="status" style={{ color: colors.primary }}>
+            {feedback}
+          </AppText>
+        ) : null}
+        {currentPendingLog ? (
+          <View style={styles.confirmation}>
+            <AppText variant="heading">Confirm cigarette</AppText>
+            <AppText>
+              Record one cigarette from {currentPendingLog.label}?
+              {currentPendingLog.type === 'pack'
+                ? ' One cigarette will be deducted from this pack.'
+                : ' Your personal pack count will not change.'}
+            </AppText>
+            {logError ? (
+              <AppText
+                accessibilityRole="alert"
+                style={{ color: colors.danger }}
+              >
+                {logError}
+              </AppText>
+            ) : null}
+            <AppButton
+              label={
+                logMutation.isPending
+                  ? 'Recording…'
+                  : logError
+                    ? 'Retry recording'
+                    : 'Confirm and log'
+              }
+              onPress={() => void confirmLog()}
+              disabled={logMutation.isPending}
+            />
+            <AppButton
+              label="Cancel"
+              onPress={clearPendingLog}
+              disabled={logMutation.isPending}
+            />
+          </View>
+        ) : (
+          <AppButton
+            label={
+              currentSource
+                ? `Review ${currentSource.label}`
+                : 'Choose a source first'
+            }
+            onPress={prepareLog}
+            disabled={!currentSource || logMutation.isPending}
+          />
+        )}
+      </Panel>
+
+      <Panel title="Recent smoke history">
+        {history.isPending ? (
+          <LoadingState label="Loading smoke history" />
+        ) : history.isError ? (
+          <View style={styles.feedbackGroup}>
+            <ErrorState
+              title="Could not load smoke history"
+              message={history.error.message}
+            />
+            <AppButton
+              label="Retry history"
+              onPress={() => void history.refetch()}
+            />
+          </View>
+        ) : (
+          <HistoryList
+            brands={brands.data ?? []}
+            packs={overview.data?.packs ?? []}
+            items={history.data.pages.flat()}
+            timezone={summary.data?.timezone ?? 'UTC'}
+            hasMore={history.hasNextPage}
+            isLoadingMore={history.isFetchingNextPage}
+            onLoadMore={() => void history.fetchNextPage()}
+            loadMoreError={loadMoreError}
+            onRetryMore={() => void history.fetchNextPage()}
+          />
+        )}
+      </Panel>
+    </AppScreen>
+  );
+}
+
+function SourceChoice({
+  label,
+  onPress,
+  selected,
+}: {
+  label: string;
+  onPress: () => void;
+  selected: boolean;
+}) {
+  const colors = useAppColors();
+
+  return (
+    <Pressable
+      accessibilityRole="radio"
+      accessibilityState={{ checked: selected }}
+      onPress={onPress}
+      style={[
+        styles.sourceChoice,
+        {
+          backgroundColor: colors.surface,
+          borderColor: selected ? colors.primary : colors.border,
+        },
+      ]}
+    >
+      <AppText style={{ fontWeight: selected ? '700' : '400' }}>
+        {selected ? 'Selected · ' : ''}
+        {label}
+      </AppText>
+    </Pressable>
+  );
+}
+
+function HistoryList({
+  brands,
+  hasMore,
+  isLoadingMore,
+  items,
+  loadMoreError,
+  onLoadMore,
+  onRetryMore,
+  packs,
+  timezone,
+}: {
+  brands: Brand[];
+  hasMore: boolean;
+  isLoadingMore: boolean;
+  items: SmokeHistoryItem[];
+  loadMoreError: string | null;
+  onLoadMore: () => void;
+  onRetryMore: () => void;
+  packs: PackItem[];
+  timezone: string;
+}) {
+  const colors = useAppColors();
+
+  if (items.length === 0) {
+    return (
+      <EmptyState
+        title="No cigarettes recorded"
+        message="Your confirmed logs will appear here."
+      />
+    );
+  }
+
+  return (
+    <View style={styles.historyList}>
+      {items.map((item) => {
+        const label = getHistoryLabel(item, packs, brands);
+        return (
+          <View
+            key={item.id}
+            style={[
+              styles.historyItem,
+              { borderColor: colors.border, backgroundColor: colors.surface },
+            ]}
+          >
+            <AppText style={{ fontWeight: '700' }}>{label}</AppText>
+            <AppText style={{ color: colors.muted }}>
+              {new Date(item.smokedAt).toLocaleString(undefined, {
+                timeZone: timezone,
+              })}
+            </AppText>
+            {item.isTurbo ? (
+              <AppText style={{ color: colors.danger }}>Turbo</AppText>
+            ) : null}
+          </View>
+        );
+      })}
+      {loadMoreError ? (
+        <AppText accessibilityRole="alert" style={{ color: colors.danger }}>
+          {loadMoreError}
+        </AppText>
+      ) : null}
+      {hasMore ? (
+        <AppButton
+          label={
+            isLoadingMore ? 'Loading…' : loadMoreError ? 'Retry' : 'Load more'
+          }
+          onPress={loadMoreError ? onRetryMore : onLoadMore}
+          disabled={isLoadingMore}
+        />
+      ) : null}
+    </View>
+  );
+}
+
+function Panel({
+  children,
+  title,
+}: {
+  children: React.ReactNode;
+  title: string;
+}) {
+  const colors = useAppColors();
+
+  return (
+    <View
+      style={[
+        styles.panel,
+        { backgroundColor: colors.surface, borderColor: colors.border },
+      ]}
+    >
+      <AppText variant="heading">{title}</AppText>
+      {children}
+    </View>
+  );
+}
+
+function getPackLabel(pack: PackItem): string {
+  return pack.brand_name ?? pack.custom_brand_name ?? 'Personal pack';
+}
+
+function getHistoryLabel(
+  item: SmokeHistoryItem,
+  packs: PackItem[],
+  brands: Brand[],
+): string {
+  if (item.sourceType === 'my_pack') {
+    const pack = packs.find((candidate) => candidate.id === item.packId);
+    return pack ? getPackLabel(pack) : 'Personal pack';
+  }
+
+  const brand = brands.find((candidate) => candidate.id === item.brandId);
+  return brand?.name ?? 'Archived shared brand';
+}
+
+function getCoffeeModeLabel(
+  timer: {
+    endsAt: string | null;
+    name: string | null;
+    ruleType: string;
+    ruleValue: number;
+    status: string;
+  } | null,
+  now: Date,
+): string {
+  if (!timer) {
+    return 'Coffee Mode: Off';
+  }
+
+  const isComplete =
+    timer.status === 'completed' ||
+    (timer.status === 'active' &&
+      timer.ruleType === 'time' &&
+      timer.endsAt !== null &&
+      Date.parse(timer.endsAt) <= now.getTime());
+  const rule =
+    timer.ruleType === 'time'
+      ? `${timer.ruleValue} minute goal`
+      : `${timer.ruleValue} cigarette goal`;
+  if (isComplete) {
+    return `Coffee Mode goal reached · ${timer.name ?? rule}`;
+  }
+  return `Coffee Mode ${timer.status} · ${timer.name ?? rule}`;
+}
+
+const styles = StyleSheet.create({
+  panel: {
+    borderRadius: 16,
+    borderWidth: 1,
+    gap: spacing.md,
+    padding: spacing.md,
+  },
+  sourceList: {
+    gap: spacing.sm,
+  },
+  sourceChoice: {
+    borderRadius: 10,
+    borderWidth: 1,
+    minHeight: 48,
+    justifyContent: 'center',
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+  },
+  confirmation: {
+    gap: spacing.sm,
+  },
+  historyList: {
+    gap: spacing.sm,
+  },
+  historyItem: {
+    borderRadius: 10,
+    borderWidth: 1,
+    gap: spacing.xs,
+    padding: spacing.md,
+  },
+  feedbackGroup: {
+    gap: spacing.sm,
+  },
+});

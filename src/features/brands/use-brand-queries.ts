@@ -1,5 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Alert } from 'react-native';
 
+import { isCoffeeTimerCompleted } from '@/features/coffee/coffee-service';
 import { useAuth } from '@/features/auth/AuthProvider';
 
 import {
@@ -42,6 +44,7 @@ export function useArchiveBrand() {
 
 export function useLogCigaretteFromBrand() {
   const { client } = useAuth();
+  const queryClient = useQueryClient();
 
   return useMutation({
     mutationFn: ({
@@ -51,5 +54,21 @@ export function useLogCigaretteFromBrand() {
       brandId: string;
       requestId: string;
     }) => logCigaretteFromBrand(client, brandId, requestId),
+    onSuccess: (result) => {
+      if (isCoffeeTimerCompleted(result)) {
+        Alert.alert(
+          'Coffee timer complete',
+          'You reached your cigarette-count goal.',
+        );
+      }
+
+      return Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['dashboard-summary'] }),
+        queryClient.invalidateQueries({ queryKey: ['smoke-history'] }),
+        queryClient.invalidateQueries({ queryKey: ['pack-overview'] }),
+        queryClient.invalidateQueries({ queryKey: ['statistics'] }),
+        queryClient.invalidateQueries({ queryKey: ['coffee-timer'] }),
+      ]);
+    },
   });
 }

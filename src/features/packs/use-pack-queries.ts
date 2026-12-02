@@ -38,7 +38,10 @@ export function useAddWalletTopup() {
       amount: number;
     }) => addWalletTopup(client, requestId, amount),
     onSuccess: () =>
-      queryClient.invalidateQueries({ queryKey: ['pack-overview'] }),
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['pack-overview'] }),
+        queryClient.invalidateQueries({ queryKey: ['statistics'] }),
+      ]),
   });
 }
 
@@ -57,7 +60,10 @@ export function useBuyPack() {
       amount: number;
     }) => buyPack(client, requestId, brandId, amount),
     onSuccess: () =>
-      queryClient.invalidateQueries({ queryKey: ['pack-overview'] }),
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['pack-overview'] }),
+        queryClient.invalidateQueries({ queryKey: ['statistics'] }),
+      ]),
   });
 }
 

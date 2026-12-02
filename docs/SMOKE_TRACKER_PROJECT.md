@@ -270,11 +270,11 @@ For count rules:
 3. Alert after the configured number of new cigarettes.
 4. Reset or stop the timer when requested.
 
-For time-rule pause/resume, save the remaining seconds and `paused_at` when pausing. On resume, set `ends_at` to the current time plus the saved remaining duration. For count-rule pause/resume, save `counted_before_pause = current_total - baseline_smoke_count` when pausing. On resume, set `baseline_smoke_count = current_total - counted_before_pause` and clear `counted_before_pause`; this preserves progress made before the pause while excluding cigarettes logged during the pause.
+For time-rule pause/resume, save the remaining seconds and `paused_at` when pausing. On resume, set `ends_at` to the current time plus the saved remaining duration. Deadlines are absolute timestamps, so changing the profile time zone does not change elapsed time. For count-rule pause/resume, save `counted_before_pause = current_total - baseline_smoke_count` when pausing. On resume, set `baseline_smoke_count = current_total - counted_before_pause` and clear `counted_before_pause`; this preserves progress made before the pause while excluding cigarettes logged during the pause.
 
 Use authenticated timer RPCs for start, pause, resume, reset, and stop. Each RPC validates `auth.uid()`, timer ownership, and allowed state transitions; do not grant clients direct timer table writes.
 
-The selected Expo client schedules local notifications on the device. Persist timer deadlines in the database and reconcile/reschedule alerts when the app returns to the foreground.
+The Expo client persists timer deadlines in the database and reconciles local notifications after session restoration and when the app returns to the foreground. Notifications are opt-in: request OS permission only after the user enables them. Schedule time-based alerts on supported native platforms; cancel stale schedules on pause, reset, stop, completion, preference disable, or logout. Count-based completion is reported once by the smoke-log RPC and shown in-app. If permission is denied, the timer remains usable and an in-app alert is used while the app is active. Web preview does not provide background timer notifications; device delivery must be tested on supported Android and iOS targets and is not guaranteed by the app.
 
 ### 5.8 Turbo Mode
 
@@ -1326,6 +1326,10 @@ Create database views or RPC functions for period statistics:
 - group logs by calendar day.
 
 The owner selected Monday as the first day of the week. The app should only format and chart server-calculated values.
+
+For the MVP, daily averages divide the selected period's count or spending by every local calendar day from the period start through today, including days with no activity. All-time averages use the number of local calendar days from the first saved smoke log or purchase (calculated independently for each metric) through today; when that history is empty, the average is unavailable. Spending is the sum of saved purchase amounts, never the current brand reference price, and excludes wallet top-ups. The wallet balance is displayed separately as top-ups minus purchase debits. Estimated cost per cigarette uses actual purchase amounts divided by the initial cigarette counts of packs linked to those purchases; purchases with an unknown pack size are excluded, and the UI must label this as an estimate. A missing denominator produces no estimate, not zero.
+
+Chart output is bounded to the last 30 local calendar days, 12 local calendar months, and 24 local hours. The hourly distribution uses smoke logs in the last 30 local calendar days. Include zero-count buckets and provide a textual value for every chart bar.
 
 Example daily view:
 

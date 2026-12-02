@@ -358,6 +358,15 @@ export type Database = {
       };
     };
     Views: {
+      daily_smoke_stats: {
+        Row: {
+          cigarette_count: number | null;
+          day: string | null;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Relationships: [];
+      };
       wallet_balances: {
         Row: {
           balance: number | null;
@@ -376,6 +385,17 @@ export type Database = {
         Args: { p_amount: number; p_brand_id: string; p_request_id: string };
         Returns: Json;
       };
+      coffee_timer_action: {
+        Args: {
+          p_action: string;
+          p_name?: string;
+          p_rule_type?: string;
+          p_rule_value?: number;
+          p_timer_id?: string;
+        };
+        Returns: Json;
+      };
+      get_statistics: { Args: Record<PropertyKey, never>; Returns: Json };
       is_admin: { Args: Record<PropertyKey, never>; Returns: boolean };
       log_cigarette: {
         Args: { p_brand_id?: string; p_pack_id?: string; p_request_id: string };

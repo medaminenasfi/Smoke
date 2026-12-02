@@ -1,9 +1,11 @@
 import { Tabs } from 'expo-router';
 
+import { useCoffeeTimerLifecycle } from '@/features/coffee/use-coffee-notifications';
 import { useAppColors } from '@/styles/useAppColors';
 
 export default function TabLayout() {
   const colors = useAppColors();
+  useCoffeeTimerLifecycle();
 
   return (
     <Tabs
@@ -23,6 +25,7 @@ export default function TabLayout() {
       <Tabs.Screen name="packs" options={{ title: 'Packs' }} />
       <Tabs.Screen name="stats" options={{ title: 'Stats' }} />
       <Tabs.Screen name="settings" options={{ title: 'Settings' }} />
+      <Tabs.Screen name="coffee" options={{ href: null }} />
     </Tabs>
   );
 }

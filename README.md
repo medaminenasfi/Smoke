@@ -1,6 +1,6 @@
 # Smoke Tracker
 
-Smoke Tracker is an Expo React Native app for tracking cigarette use, packs, spending, Coffee Mode, and Turbo Mode. Phases 0–1 are complete; Phases 3–5 are implemented, with interactive acceptance still pending for authentication, brands, packs, and wallet flows. Hosted Phase 2 checks and the local pgTAP runner remain unverified. See the [development roadmap](docs/SMOKE_TRACKER_DEVELOPMENT_ROADMAP.md) for exact status.
+Smoke Tracker is an Expo React Native app for tracking cigarette use, packs, spending, Coffee Mode, and Turbo Mode. Phases 0–1 are complete; Phases 3–8 are implemented locally, with interactive and target-device acceptance still pending. Hosted Phase 2 checks and a completed local pgTAP run remain unverified. See the [development roadmap](docs/SMOKE_TRACKER_DEVELOPMENT_ROADMAP.md) for exact status.
 
 ## Requirements
 
@@ -54,17 +54,17 @@ npm run format:check
 npm run build
 ```
 
-`npm test` runs the Jest suite and 40 PostgreSQL-compatible migration/RLS checks. `npx supabase test db` runs the 50 pgTAP assertions against local Supabase. `npx supabase migration up` applies only pending migrations and preserves local data. `npx supabase db reset` rebuilds the local database and deletes its data; use it only when that loss is acceptable.
+`npm test` runs the Jest suite and PostgreSQL-compatible migration/RLS checks. `npx supabase test db` runs the pgTAP assertions against local Supabase. `npx supabase migration up` applies only pending migrations and preserves local data. `npx supabase db reset` rebuilds the local database and deletes its data; use it only when that loss is acceptable.
 
-The 42 PGlite checks pass. An earlier 50-assertion `supabase test db` run did not return after 120 seconds. The current 52-assertion suite has not been run, so no pgTAP result is reported. The Phase 5 RPCs were applied to the local Supabase database. A separate local concurrency check confirmed two simultaneous $7 purchases against a $10 balance yielded one purchase, one pack, and a $3 balance; its temporary fixtures were deleted.
+The current Jest and PGlite counts, pgTAP result, and remaining validation are recorded in the development roadmap. The existing Phase 5–7 migrations are applied to the local Supabase database; the new Phase 8 Coffee timer migration has only been exercised by the PGlite integration suite and still needs to be applied locally before manual timer testing. No new migrations have been deployed to hosted Dev or Prod. A separate local concurrency check confirmed two simultaneous $7 purchases against a $10 balance yielded one purchase, one pack, and a $3 balance; its temporary fixtures were deleted.
 
 The local stack does not require a Supabase account. Local Auth confirmation emails are captured at `http://127.0.0.1:54324` rather than sent. To connect the app to local Supabase, use `http://127.0.0.1:54321` and the local publishable/anon key printed by the CLI in `.env`. Never use the local or hosted secret/service-role key in the app.
 
 ### Phase 2 hosted environment status
 
-Separate hosted Dev and Prod projects are provisioned; only the initial schema migration has been applied to them and remote schema lint passed on both. The Phase 4 and Phase 5 migrations have **not** been deployed to hosted Dev or Prod. The remote Dev pgTAP suite and hosted Auth URL/provider settings remain unverified. In each project's **Authentication → Sign In / Providers → Email** settings, enable email/password and require email confirmation. In **Authentication → URL Configuration**, set the Dev Site URL to `http://localhost:8081` and allow `http://localhost:8081/**`, `http://127.0.0.1:8081/**`, and `smoketracker://**`. For Prod, allow `smoketracker://**`; set its Site URL and add its website redirect only after the production domain is chosen.
+Separate hosted Dev and Prod projects are provisioned; only the initial schema migration has been applied to them and remote schema lint passed on both. The Phase 4–8 feature migrations have **not** been deployed to hosted Dev or Prod. The remote Dev pgTAP suite and hosted Auth URL/provider settings remain unverified. In each project's **Authentication → Sign In / Providers → Email** settings, enable email/password and require email confirmation. In **Authentication → URL Configuration**, set the Dev Site URL to `http://localhost:8081` and allow `http://localhost:8081/**`, `http://127.0.0.1:8081/**`, and `smoketracker://**`. For Prod, allow `smoketracker://**`; set its Site URL and add its website redirect only after the production domain is chosen.
 
-The current pgTAP suite covers Phases 4 and 5. Deploy and verify both migrations on Dev before running it. Run `npx supabase test db --remote=jqepayidqdcctguuffgp` only on Dev; it creates temporary test fixtures. Do not run that suite on Prod or deploy these feature migrations to Prod as part of testing.
+The current pgTAP suite covers Phases 4–7 and has 62 assertions. Deploy and verify the feature migrations on Dev before running it. Run `npx supabase test db --remote=jqepayidqdcctguuffgp` only on Dev; it creates temporary test fixtures. Do not run that suite on Prod or deploy these feature migrations to Prod as part of testing.
 
 ### Phase 3: authentication testing
 
@@ -81,7 +81,7 @@ With the local stack running and the app open in a browser:
 
 Use only a test account in local or Dev. Hosted Dev redirects must allow `http://localhost:8081/**`, `http://127.0.0.1:8081/**`, and `smoketracker://**`. Do not test signup or password reset against Prod. The native deep link requires an installed app build with the `smoketracker` scheme; browser testing uses the local web URL.
 
-### Testing Phases 0–5
+### Testing Phases 0–8
 
 - **Phase 0:** Review `docs/SMOKE_TRACKER_PHASE_0_PRODUCT_UX.md` against the approved scope and decisions; this is a product/UX acceptance review, not an app test command.
 - **Phase 1:** Run the quality-check commands below. Start the app with `npm start`, press `w`, and preview Home, Packs, Stats, and Settings after signing in with a local test account.
@@ -119,7 +119,7 @@ Use only a test account in local or Dev. Hosted Dev redirects must allow `http:/
 
   Exactly one call should succeed and the other should report insufficient balance. Verify the local wallet is 3.00 and exactly one pack and purchase were created. This SQL identity override is for the local test database only; never run it against hosted Dev or Prod.
 
-  To verify finished-pack handling before Phase 6 smoke logging exists, use the **local** SQL editor only, replacing both UUIDs with the test account and its selected pack:
+  To independently spot-check the finished-pack selection trigger, use the **local** SQL editor only, replacing both UUIDs with the test account and its selected pack:
 
   ```sql
   update public.packs
@@ -129,7 +129,45 @@ Use only a test account in local or Dev. Hosted Dev redirects must allow `http:/
 
   Refresh Packs; the pack should appear under Finished and the active selection should clear. Never use this test SQL or create test purchases in Prod.
 
-- **After each phase:** Run `npm test`, `npm run lint`, `npm run typecheck`, `npm run format:check`, and `npm run build`. `npm test` includes 42 PGlite migration/RLS checks; run `npx supabase test db` separately for the current 52 pgTAP database assertions. An earlier 50-assertion run did not return after 120 seconds; rerun the current suite in your local Docker/Supabase setup and record its actual result.
+- **Phase 6:** Start the local stack and app as described above, then sign in with the local test user. Confirm Home shows the local-time-zone daily total, last-log time, selected pack and remaining count, and current Turbo/Coffee status. Choose an active personal pack, tap **Review**, read the confirmation, and tap **Confirm and log**. Verify the daily total and history each gain one entry, the pack loses exactly one cigarette, and the last-log display updates. Repeat with an active shared brand; the history should show the brand and personal pack inventory must remain unchanged. The confirmation stays available after an uncertain request failure so retry uses the same request ID; a pending action disables the confirm button. The database tests verify duplicate retries, pack ownership, missing/ambiguous sources, finished packs, non-negative inventory, Turbo tagging, and time-zone grouping.
+
+  To spot-check the saved rows in the **local** SQL editor, substitute the signed-in test user's UUID:
+
+  ```sql
+  select source_type, pack_id, brand_id, smoked_at, is_turbo
+  from public.smoke_logs
+  where user_id = '<test-user-uuid>'
+  order by smoked_at desc, id desc
+  limit 10;
+
+  select cigarettes_remaining, status
+  from public.packs
+  where user_id = '<test-user-uuid>'
+  order by created_at desc;
+  ```
+
+  To test a pack finishing from the UI, select an active local test pack in Packs, set its `cigarettes_remaining` to `1` in the local SQL editor, then log one cigarette from it in Home. It should finish at zero, clear the selected pack, and stop appearing as a logging source. For history pagination, create more than 20 local test logs and use **Load more**; pages are fetched in descending order without loading the entire history.
+
+  To repeat the concurrent-request check, use a local test user and a selected active pack. In the **local** SQL editor, set that pack's remaining count to `1`. Then run the following command at nearly the same time in two PowerShell terminals, changing the request UUID in the second terminal:
+
+  ```powershell
+  npx supabase db query "with claim as materialized (select set_config('request.jwt.claim.sub', '<test-user-uuid>', false)) select public.log_cigarette('<unique-request-uuid>', '<test-pack-uuid>', null) from claim"
+  ```
+
+  One call should succeed and the other should report that the pack is finished. Verify the pack is finished with zero remaining, the profile selection is cleared, and exactly one smoke log exists for that pack. The SQL identity override and fixture changes are local-only; never use them against hosted Dev or Prod.
+
+- **Phase 7:** With a local test user signed in, open **Stats**. Switch between **Today**, **This week**, **This month**, and **All time**. Check cigarette counts, actual purchase spending, wallet balance, daily averages, and the clearly labeled cost estimate; top-ups must affect wallet balance but not spending. Compare values with confirmed smoke logs and saved purchases in the local database. Verify the daily chart shows 30 local dates, the monthly chart shows 12 months, and the busiest-hours chart lists local hours with text labels and counts. Use an account with no logs or purchases to verify the empty state and unavailable all-time averages. For time-zone acceptance, set a local test profile to `America/Los_Angeles`, log around local midnight, and confirm the day grouping follows that profile's time zone. Database tests cover exact Monday/month boundaries, the 2025 spring DST transition, owner isolation, 1,000-row history, empty history, and bounded chart output.
+
+- **Phase 8:** Use a local test account and a local Supabase stack. Apply the migration with `npx supabase migration up`, refresh generated types with `npm run db:types`, restart the app, and open **Settings → Coffee Mode** (or **Home → Open Coffee Mode**).
+
+  1. Select **Time**, start a 1-minute goal, and check that the countdown continues from the saved deadline after navigating away and returning. Pause it, wait at least 15 seconds, resume, and confirm the saved remaining duration—not the old deadline—is used. Reset it and verify a fresh duration; stop it and start another timer.
+  2. Turn on **Enable device timer alerts** and allow the device permission. Test while the app is open and backgrounded on a physical Android or iOS device. Then disable permission in device settings and verify the timer still works and the app explains the limitation. Turning the in-app preference off must cancel its scheduled notification. Web preview does not support background timer alerts; the countdown and completion state are visible while Coffee Mode is open.
+  3. Select **Cigarette count**, set a goal of 3, and start. Log one cigarette from a personal pack, pause, log another while paused, then resume and log two more. The first log after resuming should bring progress to 2/3 and the next should complete the timer once. The completion alert must not repeat if the same smoke request is retried.
+  4. Before each goal is reached, test reset and stop on both rule types. Reload the app and confirm the latest timer and status come from the saved database record. Log out and verify scheduled Coffee notifications for that account are canceled.
+
+  Automated PGlite coverage checks authentication, owner isolation, invalid actions, one-open-timer enforcement, time pause/resume/reset/stop, count progress across paused logs, expiry, threshold completion, and idempotent retry behavior. Device delivery, permission changes, reload, and visual accessibility still need manual acceptance. Never apply the new migration to hosted Dev or Prod as part of this local test.
+
+- **After each phase:** Run `npm test`, `npm run lint`, `npm run typecheck`, `npm run format:check`, and `npm run build`. `npm test` reports the exact Jest and PGlite counts; run `npx supabase test db` separately for the pgTAP suite and record its actual result.
 
 **Money display note:** The product specification does not choose a currency. Amounts are currently shown as two-decimal values without a currency symbol; choose the launch currency before production use.
 

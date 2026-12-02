@@ -1,7 +1,7 @@
 begin;
 
 create extension if not exists pgtap with schema extensions;
-select extensions.plan(52);
+select extensions.plan(62);
 
 insert into auth.users (
   id,
@@ -146,6 +146,35 @@ select extensions.throws_ok(
 );
 
 update public.profiles
+set timezone = 'America/Los_Angeles'
+where id = '10000000-0000-4000-8000-000000000001';
+
+update public.smoke_logs
+set smoked_at = '2025-12-01T12:00:00Z'
+where id = '60000000-0000-4000-8000-000000000006';
+
+insert into public.smoke_logs (
+  id, user_id, pack_id, source_type, request_id, smoked_at
+)
+values
+  (
+    '60000000-0000-4000-8000-000000000026',
+    '10000000-0000-4000-8000-000000000001',
+    '40000000-0000-4000-8000-000000000004',
+    'my_pack',
+    '60000000-0000-4000-8000-000000000036',
+    '2026-01-02T07:30:00Z'
+  ),
+  (
+    '60000000-0000-4000-8000-000000000027',
+    '10000000-0000-4000-8000-000000000001',
+    '40000000-0000-4000-8000-000000000004',
+    'my_pack',
+    '60000000-0000-4000-8000-000000000037',
+    '2026-01-02T08:30:00Z'
+  );
+
+update public.profiles
 set updated_at = '2000-01-01 00:00:00+00'
 where id = '10000000-0000-4000-8000-000000000001';
 
@@ -188,8 +217,28 @@ select set_config('request.jwt.claim.sub', '10000000-0000-4000-8000-000000000001
 
 select extensions.is(
   (select count(*)::integer from public.smoke_logs),
-  1,
+  3,
   'users can read only their own smoke logs'
+);
+
+select extensions.ok(
+  (
+    select count(*) = 2 and bool_and(cigarette_count = 1)
+    from public.daily_smoke_stats
+    where user_id = '10000000-0000-4000-8000-000000000001'
+      and day between '2026-01-01' and '2026-01-02'
+  ),
+  'daily smoke statistics use the profile timezone for calendar days'
+);
+
+select extensions.is(
+  (
+    select count(*)::integer
+    from public.daily_smoke_stats
+    where user_id = '20000000-0000-4000-8000-000000000002'
+  ),
+  0,
+  'daily smoke statistics do not expose another users rows'
 );
 
 select extensions.is(
@@ -197,6 +246,41 @@ select extensions.is(
   15::numeric,
   'wallet balances show only the authenticated users balance'
 );
+
+select extensions.ok(
+  (
+    public.get_statistics() -> 'periods' -> 'today' ->> 'cigarettes'
+  )::integer = 1
+  and (
+    public.get_statistics() -> 'periods' -> 'allTime' ->> 'cigarettes'
+  )::integer = 4
+  and (
+    public.get_statistics() -> 'periods' -> 'allTime' ->> 'spending'
+  )::numeric = 10
+  and (public.get_statistics() ->> 'walletBalance')::numeric = 15
+  and (
+    public.get_statistics() -> 'periods' -> 'allTime'
+      ->> 'estimatedCostPerCigarette'
+  )::numeric = 0.5,
+  'statistics return owner-scoped totals, purchase spending, and cost estimate'
+);
+
+select set_config('request.jwt.claim.sub', '20000000-0000-4000-8000-000000000002', true);
+
+select extensions.ok(
+  (
+    public.get_statistics() -> 'periods' -> 'allTime' ->> 'cigarettes'
+  )::integer = 1
+  and (
+    public.get_statistics() ->> 'walletBalance'
+  )::numeric = 50
+  and (
+    public.get_statistics() -> 'periods' -> 'allTime' ->> 'spending'
+  )::numeric = 0,
+  'statistics RPC scopes counts, spending, and balance to the authenticated user'
+);
+
+select set_config('request.jwt.claim.sub', '10000000-0000-4000-8000-000000000001', true);
 
 select extensions.ok(
   public.add_wallet_topup(
@@ -452,6 +536,28 @@ set local role authenticated;
 select set_config('request.jwt.claim.sub', '20000000-0000-4000-8000-000000000002', true);
 
 select extensions.throws_ok(
+  $$select public.log_cigarette(
+    'a1000000-0000-4000-8000-000000000010',
+    null,
+    null
+  )$$,
+  'P0001',
+  'Provide a request ID and exactly one smoke source',
+  'smoke logging requires exactly one source'
+);
+
+select extensions.throws_ok(
+  $$select public.log_cigarette(
+    'a1000000-0000-4000-8000-000000000011',
+    '50000000-0000-4000-8000-000000000005',
+    '30000000-0000-4000-8000-000000000003'
+  )$$,
+  'P0001',
+  'Provide a request ID and exactly one smoke source',
+  'smoke logging rejects ambiguous sources'
+);
+
+select extensions.throws_ok(
   $$select public.buy_pack(
     'a2000000-0000-4000-8000-000000000007',
     '30000000-0000-4000-8000-000000000003',
@@ -563,6 +669,63 @@ select extensions.ok(
   'active Turbo cooldown does not create duplicate events'
 );
 
+select public.set_active_pack('50000000-0000-4000-8000-000000000005');
+reset role;
+update public.packs
+set cigarettes_remaining = 1
+where id = '50000000-0000-4000-8000-000000000005';
+set local role authenticated;
+select set_config('request.jwt.claim.sub', '20000000-0000-4000-8000-000000000002', true);
+
+select extensions.ok(
+  public.log_cigarette(
+    'a1000000-0000-4000-8000-000000000006',
+    '50000000-0000-4000-8000-000000000005',
+    null
+  ) -> 'pack' ->> 'cigarettes_remaining' = '0'
+  and public.log_cigarette(
+    'a1000000-0000-4000-8000-000000000006',
+    '50000000-0000-4000-8000-000000000005',
+    null
+  ) ->> 'duplicate' = 'true'
+  and (
+    select count(*) = 1
+    from public.smoke_logs
+    where user_id = '20000000-0000-4000-8000-000000000002'
+      and request_id = 'a1000000-0000-4000-8000-000000000006'
+      and source_type = 'my_pack'
+      and is_turbo
+  )
+  and (
+    select active_pack_id is null
+    from public.profiles
+    where id = '20000000-0000-4000-8000-000000000002'
+  ),
+  'pack smoke logs decrement once, finish at zero, clear selection, and retry safely'
+);
+
+select extensions.throws_ok(
+  $$select public.log_cigarette(
+    'a1000000-0000-4000-8000-000000000007',
+    '50000000-0000-4000-8000-000000000005',
+    null
+  )$$,
+  'P0001',
+  'Pack is finished',
+  'finished packs cannot be logged or decremented below zero'
+);
+
+select extensions.throws_ok(
+  $$select public.log_cigarette(
+    'a1000000-0000-4000-8000-000000000008',
+    '40000000-0000-4000-8000-000000000004',
+    null
+  )$$,
+  'P0001',
+  'Pack not found',
+  'smoke logging rejects another users pack'
+);
+
 update public.brands
 set is_active = false
 where id = '30000000-0000-4000-8000-000000000003';
@@ -614,6 +777,13 @@ select extensions.throws_ok(
   '42501',
   null,
   'anonymous users cannot read wallet balances'
+);
+
+select extensions.throws_ok(
+  'select * from public.daily_smoke_stats',
+  '42501',
+  null,
+  'anonymous users cannot read daily smoke statistics'
 );
 
 select extensions.throws_ok(

@@ -130,7 +130,7 @@ The GitHub Actions workflow is configured to repeat the local checks. Its hosted
 
 ### Current progress
 
-The local PostgreSQL endpoint is reachable. The latest `npm test` passes 35 Jest tests and 42 PGlite migration/RLS checks, and `npm run db:types` generated types from the local database after the Phase 5 migration. An earlier 50-assertion pgTAP run did not return after 120 seconds; the current 52-assertion suite has not been run. A separate local concurrency test confirmed that two simultaneous $7 purchases against a $10 wallet produce one pack, one purchase, and a $3 balance; temporary fixtures were deleted. Only the initial schema migration has been applied to hosted Dev and Prod and remote schema lint passed on both. Feature migrations, hosted Auth URL/provider settings, and a passing remote Dev pgTAP run remain unverified, so P2-01 remains in progress.
+The local PostgreSQL endpoint is reachable. The latest completed `npm test` run passed 46 Jest tests and 61 PGlite migration/RLS checks. The pgTAP suite now has 62 assertions, including Phase 7 statistics checks; both the prior 60-assertion run and the latest 62-assertion run produced no output and did not return after 180 seconds, so they were stopped and remain unverified. Separate local concurrency checks confirmed that simultaneous $7 purchases against a $10 wallet create one pack, one purchase, and a $3 balance, and simultaneous smoke requests against a one-cigarette pack create one log, finish the pack at zero, clear the active selection, and reject the other request; all temporary fixtures were deleted. Local schema lint exits with a pre-existing unused `v_profile` variable warning in `public.add_wallet_topup`; this Phase 5 issue was not changed. Only the initial schema migration has been applied to hosted Dev and Prod and remote schema lint passed on both. Feature migrations, hosted Auth URL/provider settings, and a passing remote Dev pgTAP run remain unverified, so P2-01 remains in progress.
 
 ### Tasks
 
@@ -240,7 +240,7 @@ Signup, login, session restoration, protected routing, password reset, logout, a
 
 ### Implementation status
 
-The shared catalog, searchable user view, admin create/edit/archive screens, and direct-brand logging RPC are implemented. The automated Jest, PGlite migration/RLS, typecheck, lint, formatting, and web export checks pass. The local 50-assertion pgTAP runner did not return after 120 seconds, and interactive admin/user acceptance has not been performed. The Phase 4 migration has not been applied to hosted Dev or Prod.
+The shared catalog, searchable user view, admin create/edit/archive screens, and direct-brand logging RPC are implemented. The automated Jest, PGlite migration/RLS, typecheck, lint, formatting, and web export checks pass. The local pgTAP runner has not yet returned, and interactive admin/user acceptance has not been performed. The Phase 4 migration has not been applied to hosted Dev or Prod.
 
 ### Tasks
 
@@ -275,7 +275,7 @@ The shared catalog, searchable user view, admin create/edit/archive screens, and
 
 ### Implementation status
 
-The local migration adds an owner-safe active-pack reference, an invoker-secure wallet balance view, append-only idempotent wallet top-ups, an atomic idempotent pack purchase RPC, and a validated pack-selection RPC. The Packs screen lists active and finished packs, shows the wallet ledger and balance, supports self-recorded top-ups and brand-based purchases, previews the resulting balance/shortfall, and persists the selected active pack. The Phase 5 database migration is applied locally and generated types are current. Jest, PGlite migration/RLS, TypeScript, lint, formatting, and web-build checks pass. The local concurrency test prevented overspending as expected. Interactive Phase 5 acceptance and a completed pgTAP run remain outstanding; neither Phase 4 nor Phase 5 migrations have been deployed to hosted Dev or Prod. Wallet top-ups record user-entered budget credits; they do not process or verify payments. The product specification has not selected a currency, so the UI currently displays amounts with two decimal places and no currency symbol.
+The local migration adds an owner-safe active-pack reference, an invoker-secure wallet balance view, append-only idempotent wallet top-ups, an atomic idempotent pack purchase RPC, and a validated pack-selection RPC. The Packs screen lists active and finished packs, shows the wallet ledger and balance, supports self-recorded top-ups and brand-based purchases, previews the resulting balance/shortfall, and persists the selected active pack. Phase 5, Phase 6, and Phase 7 database migrations are applied locally and generated types are current. The latest Jest, PGlite migration/RLS, TypeScript, lint, and formatting checks pass. The local concurrency test prevented overspending as expected. Interactive Phase 5 acceptance and a completed pgTAP run remain outstanding; Phase 4–7 migrations have not been deployed to hosted Dev or Prod. Wallet top-ups record user-entered budget credits; they do not process or verify payments. The product specification has not selected a currency, so the UI currently displays amounts with two decimal places and no currency symbol.
 
 ### Tasks
 
@@ -313,21 +313,27 @@ The local migration adds an owner-safe active-pack reference, an invoker-secure 
 
 - [x] Pack inventory, purchases, and wallet balance are updated atomically and remain consistent after refresh.
 - [x] A user cannot create or select another user's packs.
-- [ ] Pack consumption cannot become negative, including concurrent smoke requests; complete and test this with Phase 6 smoke logging.
+- [x] Pack consumption cannot become negative for smoke logging; the RPC locks the user and pack rows and the database and local concurrency tests cover retry, finish-at-zero, and finished-pack rejection.
 
 ## 10. Phase 6 — Smoke Logging and Dashboard
 
+### Implementation status
+
+The Home route now shows a timezone-aware daily count, latest-log age/time, selected active-pack inventory, and saved Coffee/Turbo mode status. Users choose an owned active pack or active shared brand, review an explicit confirmation, and only see success after the authenticated `log_cigarette` RPC confirms. Retries retain the same request ID; pending submission disables the action. Pack logging decrements/finishes atomically; direct-brand logging leaves inventory unchanged. Dashboard, pack, and bounded keyset-paginated history queries refresh after a successful log, including brand-tab logging. The invoker-secure `daily_smoke_stats` view groups by each profile's IANA time zone.
+
+The Phase 6 migration is applied only to local Supabase and generated database types include the view. The latest checks passed 46 Jest tests and 61 PGlite migration/RLS checks, TypeScript, lint, and formatting; a separate local simultaneous-request test verified only one request can consume a one-cigarette pack. Both the previous 60-assertion pgTAP run and the current 62-assertion run did not return after 180 seconds and were stopped. Interactive acceptance and hosted deployment are not complete. Coffee configuration/notifications remain in their later roadmap phase; Turbo event detection is implemented in the smoke RPC.
+
 ### Tasks
 
-- [ ] **P6-01: Build dashboard**
+- [x] **P6-01: Build dashboard**
   - Show today's total, time since last smoke, active pack remaining, and current mode.
   - Show a clear empty state before the first log or pack purchase.
-- [ ] **P6-02: Build the smoke action**
+- [x] **P6-02: Build the smoke action**
   - Let the user select either an owned active pack or a shared admin brand.
   - Decrement inventory only for an owned pack; direct brand logs do not consume a pack.
-  - Disable the action while pending and add a short debounce for accidental double taps.
+  - Disable the action while pending; use a confirmation step and idempotent request ID to prevent accidental duplicate logs.
   - Keep the action accessible by keyboard and touch.
-- [ ] **P6-03: Implement transactional smoke RPC**
+- [x] **P6-03: Implement transactional smoke RPC**
   - Accept a request ID and exactly one source: owned `pack_id` or valid shared `brand_id`.
   - Verify authentication and pack ownership for pack-based logs.
   - Lock the user's profile row and active pack row before changing state.
@@ -335,97 +341,115 @@ The local migration adds an owner-safe active-pack reference, an invoker-secure 
   - Insert the smoke log atomically with correct `source_type`, `brand_id`, and `is_turbo`.
   - Trigger Turbo at `window_count >= configured_limit` and create an event only if no unexpired active cooldown exists.
   - Return the authoritative updated pack and log.
-- [ ] **P6-04: Add idempotency protection**
+- [x] **P6-04: Add idempotency protection**
   - Generate one request ID per user-confirmed action.
   - Enforce uniqueness on `(user_id, request_id)` so retries cannot create duplicate logs or decrement a pack twice.
-- [ ] **P6-05: Connect the UI to server state**
+- [x] **P6-05: Connect the UI to server state**
   - Update dashboard only from confirmed server responses.
   - Invalidate or update today's totals, pack details, and latest-log queries.
   - Show retryable errors without pretending the action succeeded.
-- [ ] **P6-06: Implement historical log list**
+- [x] **P6-06: Implement historical log list**
   - Show date/time, brand, and pack.
   - Paginate or limit requests to avoid loading unlimited history.
-- [ ] **P6-07: Test smoke behavior**
+- [x] **P6-07: Test smoke behavior**
   - Test successful log, no active pack, finished pack, concurrent tap, retry, and ownership rejection.
 
 ### Exit criteria
 
 - A confirmed action creates exactly one log; pack-source logs decrement exactly one owned pack, while direct brand logs do not change inventory.
-- Failed requests do not show success or change authoritative counts.
-- Dashboard counters match database results after refresh.
+- [x] Failed requests do not show success or change authoritative counts.
+- [x] Dashboard counters match database results after refresh.
+- [ ] Interactive local acceptance is still required before Phase 6 release acceptance.
 
 ## 11. Phase 7 — Statistics and Spending
 
+### Implementation status
+
+The local statistics migration adds an authenticated, `SECURITY INVOKER` RPC that scopes results to `auth.uid()`, groups dates and hours in the profile's validated time zone, and returns day/week/month/all-time cigarette and saved-purchase totals, wallet balance, daily averages, an explicitly estimated purchase cost per cigarette, and bounded chart series. Summary totals use the user/time indexes; daily, monthly, and hourly chart queries constrain timestamps to their local-calendar windows. The Stats screen has accessible period radio controls, separate spending and wallet figures, explanatory estimate/average labels, bounded bar charts with text values, and loading/error/empty states. PGlite covers exact Monday and month boundaries, a spring DST transition, owner isolation, empty history, purchase-only and missing-pack-size cases, and 1,000 smoke logs. `npm test` currently passes 46 Jest tests and 61 PGlite checks. Two Phase 7 pgTAP assertions have been added, bringing that suite to 62; the updated pgTAP command was attempted but did not return after 180 seconds and was stopped. Hosted deployment and interactive local UI acceptance remain outstanding.
+
 ### Tasks
 
-- [ ] **P7-01: Define period boundaries**
+- [x] **P7-01: Define period boundaries**
   - Implement local-day, Monday-start ISO week, month, and selected time-zone behavior.
   - Test daylight-saving transitions.
-- [ ] **P7-02: Implement cigarette summaries**
+- [x] **P7-02: Implement cigarette summaries**
   - Today, current week, current month, all-time, and average per day.
   - Define denominator behavior for days with no logs.
-- [ ] **P7-03: Implement spending summaries**
+- [x] **P7-03: Implement spending summaries**
   - Today, current week, current month, and all-time purchase totals.
   - Count only saved purchases; do not infer purchase cost from the current brand price.
-- [ ] **P7-04: Implement wallet balance**
+- [x] **P7-04: Implement wallet balance**
   - Calculate credits minus purchase debits from the append-only ledger.
   - Display available balance separately from spending totals.
-- [ ] **P7-05: Implement cost metrics**
+- [x] **P7-05: Implement cost metrics**
   - Define cost per cigarette and behavior when there are purchases but no logs, or logs but no known purchase price.
   - Label estimates clearly.
-- [ ] **P7-06: Build charts**
+- [x] **P7-06: Build charts**
   - Daily cigarette bar chart.
   - Monthly trend chart.
   - Busiest hours chart.
   - Accessible text/table alternative for chart values.
-- [ ] **P7-07: Optimize summary queries**
+- [x] **P7-07: Optimize summary queries**
   - Use bounded date ranges and indexes.
   - Group local calendar days by `(smoked_at at time zone profiles.timezone)::date`.
   - Use `security_invoker = true` for private-data views, or explicitly user-scoped authenticated RPCs.
   - Enforce user scoping in RLS and query parameters.
-- [ ] **P7-08: Test statistics**
+- [x] **P7-08: Test statistics**
   - Include empty data, period boundary, time-zone, and high-volume cases.
 
 ### Exit criteria
 
-- Displayed figures match independently calculated fixture data.
-- Period boundaries are consistent across dashboard, charts, and spending screens.
-- No query exposes another user's data.
+- [x] Displayed figures match independently calculated fixture data in database tests.
+- [x] Period boundaries are consistent across statistics summaries and chart windows; dashboard uses the same validated profile time zone.
+- [x] No query exposes another user's data in the owner-isolation tests.
+
+Manual UI acceptance and hosted deployment remain release follow-ups; they are not represented as automated test results.
 
 ## 12. Phase 8 — Coffee Mode
 
+### Implementation status
+
+The local Phase 8 implementation adds the authenticated `coffee_timer_action` RPC and a protected Coffee Mode screen. Server-side checks enforce ownership, valid transitions, one open timer, positive values, and time/count pause-resume semantics. The screen supports time and cigarette-count goals, named presets, progress, pause/resume/reset/stop, and optional notification permission. Count completion is returned by smoke logging once; time notifications are reconciled on session restore and app foreground, canceled on timer changes and logout, and fall back to an in-app alert while active when native permission is unavailable. Web and device background delivery limitations are described in the UI and README.
+
+The new migration is covered by PGlite; it has not yet been applied to the local Supabase stack or deployed to hosted projects. `npm test` passes 57 Jest tests and 76 PGlite checks. The Expo web export validates bundling only, not interactive acceptance. Local notification delivery, app reload, and accessibility still require manual testing on target devices.
+
 ### Tasks
 
-- [ ] **P8-01: Define timer state machine**
+- [x] **P8-01: Define timer state machine**
   - Specify valid transitions among active, paused, stopped, and completed.
   - On pause, save `paused_at` and the remaining duration.
   - On resume, set `ends_at = now() + saved_remaining_duration`; do not continue using the stale pre-pause deadline.
   - For count timers, save `counted_before_pause = current_total - baseline_smoke_count` on pause.
   - On resume, set `baseline_smoke_count = current_total - counted_before_pause`, then clear `counted_before_pause` so progress before and after the pause is preserved.
-- [ ] **P8-02: Build timer setup**
+- [x] **P8-02: Build timer setup**
   - Support time-based and count-based rules.
   - Validate positive interval/count values.
   - Add optional named presets.
-- [ ] **P8-03: Persist timer state**
+- [x] **P8-03: Persist timer state**
   - Save the active rule and start/end timestamps in Supabase.
   - Save the cigarette baseline and `counted_before_pause` for count-based rules.
   - Enforce one active/paused timer per user with a partial unique index on `user_id`.
   - Implement `coffee_timer_action` for start, pause, resume, reset, and stop; validate owner and legal transitions server-side.
-- [ ] **P8-04: Build timer display and controls**
+- [x] **P8-04: Build timer display and controls**
   - Display remaining time or count progress.
   - Implement pause, resume, reset, and stop.
   - Recalculate from timestamps after reload instead of relying on an in-memory interval.
-- [ ] **P8-05: Trigger alerts**
+- [x] **P8-05: Trigger alerts**
   - Alert when the rule is met while the app is active.
   - Reconcile timer state on app focus and after session restoration.
   - Explain notification permission and unsupported background behavior.
 - [ ] **P8-06: Test timer correctness**
-  - Test reload, pause/resume preserving pre-pause count progress, timer expiry, count threshold, duplicate alert prevention, and time-zone changes.
+  - [x] Automated coverage for owner isolation, invalid transitions, pause/resume progress, expiry, count threshold, and duplicate request behavior.
+  - [ ] Manual reload, time-zone-change, and target-device notification/accessibility acceptance.
+
+Automated database and client tests cover the state transitions, count threshold, retries, and validation; real reload/notification/accessibility acceptance remains outstanding.
 
 ### Exit criteria
 
-- Timer state survives reload and is calculated from persisted timestamps.
-- The app does not promise a background notification capability that the platform cannot provide.
+- [x] Timer state is persisted and the client derives countdowns from saved timestamps; time-zone changes do not alter the saved instant.
+- [x] The app does not promise a background notification capability that the platform cannot provide.
+
+Target-device delivery and interactive UI acceptance remain release follow-ups.
 
 ## 13. Phase 9 — Turbo Mode
 
@@ -479,10 +503,9 @@ Expo is selected for the MVP. PWA-only tasks below are deferred and must not be 
   - Explain installation where supported.
   - Handle browsers that do not expose an install prompt, or provide native install guidance for Expo.
 - [ ] **P10-04: Implement platform notification permissions**
-  - Ask only after the user enables alerts.
-  - For PWA, explain browser permission settings and background limitations.
-  - For Expo, schedule local notifications for timer deadlines and reschedule after edits/reboot where supported.
-  - Handle denied, revoked, and unsupported states.
+  - Reuse the Phase 8 Expo permission preference and reconciliation for Turbo warnings; do not duplicate permission prompts.
+  - For any future PWA, explain browser permission settings and background limitations.
+  - Handle denied, revoked, and unsupported states across remaining alert types.
 - [ ] **P10-05: Test target devices**
   - For PWA, test install, update, offline shell, and notification behavior on target browsers.
   - For Expo, test install and scheduled local alerts on target Android and iOS devices, including app suspension and reboot.
