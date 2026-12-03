@@ -7,12 +7,19 @@ import * as Notifications from 'expo-notifications';
 import { Alert, Platform } from 'react-native';
 
 import type { CoffeeTimer } from './coffee-service';
+import {
+  parseDeviceNotificationPreference,
+  shouldScheduleDeviceNotification,
+  type DeviceNotificationPermission,
+} from './notification-policy';
 
-const PREFERENCE_KEY_PREFIX = 'coffee-notifications-enabled:';
+const PREFERENCE_KEY_PREFIX = 'device-notifications-enabled:';
+const LEGACY_PREFERENCE_KEY_PREFIX = 'coffee-notifications-enabled:';
 const ALERTED_KEY_PREFIX = 'coffee-notification-alerted:';
 const COFFEE_NOTIFICATION_TAG = 'coffee-mode';
+const TURBO_NOTIFICATION_TAG = 'turbo-mode';
 const alertedTimerDeadlines = new Set<string>();
-const notificationQueues = new Map<string, Promise<void>>();
+const notificationQueues = new Map<string, Promise<unknown>>();
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
@@ -23,19 +30,28 @@ Notifications.setNotificationHandler({
   }),
 });
 
-export type CoffeeNotificationPermission = 'granted' | 'denied' | 'unsupported';
+export type { DeviceNotificationPermission } from './notification-policy';
 
-export async function getCoffeeNotificationsEnabled(
+export async function getDeviceNotificationsEnabled(
   userId: string,
 ): Promise<boolean> {
-  const value = await AsyncStorage.getItem(`${PREFERENCE_KEY_PREFIX}${userId}`);
-  if (value !== null && value !== 'true' && value !== 'false') {
-    throw new Error('Invalid saved Coffee notification preference.');
+  const preferenceKey = `${PREFERENCE_KEY_PREFIX}${userId}`;
+  const savedValue = await AsyncStorage.getItem(preferenceKey);
+  if (savedValue !== null) {
+    return parseDeviceNotificationPreference(savedValue);
   }
-  return value === 'true';
+
+  const legacyValue = await AsyncStorage.getItem(
+    `${LEGACY_PREFERENCE_KEY_PREFIX}${userId}`,
+  );
+  const enabled = parseDeviceNotificationPreference(legacyValue);
+  if (legacyValue !== null) {
+    await AsyncStorage.setItem(preferenceKey, String(enabled));
+  }
+  return enabled;
 }
 
-export async function setCoffeeNotificationsEnabled(
+export async function setDeviceNotificationsEnabled(
   userId: string,
   enabled: boolean,
 ): Promise<void> {
@@ -45,14 +61,14 @@ export async function setCoffeeNotificationsEnabled(
   );
 }
 
-export async function requestCoffeeNotificationPermission(): Promise<CoffeeNotificationPermission> {
+export async function requestDeviceNotificationPermission(): Promise<DeviceNotificationPermission> {
   if (Platform.OS === 'web') {
     return 'unsupported';
   }
 
   if (Platform.OS === 'android') {
     await Notifications.setNotificationChannelAsync('default', {
-      name: 'Coffee timer',
+      name: 'Smoke Tracker alerts',
       importance: AndroidImportance.DEFAULT,
     });
   }
@@ -66,12 +82,12 @@ export async function requestCoffeeNotificationPermission(): Promise<CoffeeNotif
   return requested.granted ? 'granted' : 'denied';
 }
 
-export async function hasCoffeeNotificationPermission(): Promise<boolean> {
+export async function getDeviceNotificationPermission(): Promise<DeviceNotificationPermission> {
   if (Platform.OS === 'web') {
-    return false;
+    return 'unsupported';
   }
   const permissions = await Notifications.getPermissionsAsync();
-  return permissions.granted;
+  return permissions.granted ? 'granted' : 'denied';
 }
 
 export async function alertCoffeeTimerDeadlineOnce(
@@ -112,21 +128,58 @@ export function synchronizeCoffeeNotification(
   );
 }
 
-export function cancelCoffeeNotificationsForUser(
+export function scheduleTurboWarningNotification(
+  userId: string,
+  smokeLogId: string,
+): Promise<boolean> {
+  return queueUserNotificationUpdate(userId, async () => {
+    const enabled = await getDeviceNotificationsEnabled(userId);
+    const permission = await getDeviceNotificationPermission();
+    if (!shouldScheduleDeviceNotification(Platform.OS, enabled, permission)) {
+      return false;
+    }
+
+    const notifications = await getDeviceNotificationsForUser(userId);
+    if (
+      notifications.some(
+        (notification) =>
+          notification.content.data?.feature === TURBO_NOTIFICATION_TAG &&
+          notification.content.data?.smokeLogId === smokeLogId,
+      )
+    ) {
+      return true;
+    }
+
+    await Notifications.scheduleNotificationAsync({
+      content: {
+        title: 'Turbo Mode started',
+        body: 'Your recent cigarette count reached your selected threshold. You can keep logging as usual.',
+        data: { feature: TURBO_NOTIFICATION_TAG, smokeLogId, userId },
+      },
+      trigger: {
+        type: Notifications.SchedulableTriggerInputTypes.DATE,
+        date: new Date(Date.now() + 1_000),
+      },
+    });
+    return true;
+  });
+}
+
+export function cancelDeviceNotificationsForUser(
   userId: string,
 ): Promise<void> {
   return queueUserNotificationUpdate(userId, async () => {
     if (Platform.OS === 'web') {
       return;
     }
-    await cancelNotifications(await getCoffeeNotificationsForUser(userId));
+    await cancelNotifications(await getDeviceNotificationsForUser(userId));
   });
 }
 
-function queueUserNotificationUpdate(
+function queueUserNotificationUpdate<T>(
   userId: string,
-  operation: () => Promise<void>,
-): Promise<void> {
+  operation: () => Promise<T>,
+): Promise<T> {
   const previous = notificationQueues.get(userId) ?? Promise.resolve();
   const current = previous.catch(() => undefined).then(operation);
   notificationQueues.set(userId, current);
@@ -146,32 +199,49 @@ async function reconcileCoffeeNotification(
     return;
   }
 
-  const notifications = await getCoffeeNotificationsForUser(userId);
+  const notifications = await getDeviceNotificationsForUser(userId);
+  const coffeeNotifications = notifications.filter(
+    (notification) =>
+      notification.content.data?.feature === COFFEE_NOTIFICATION_TAG,
+  );
+  if (!enabled) {
+    await cancelNotifications(notifications);
+    return;
+  }
+
   const endsAt = timer?.ends_at ? Date.parse(timer.ends_at) : NaN;
   const canSchedule =
-    enabled &&
     timer?.status === 'active' &&
     timer.rule_type === 'time' &&
     Number.isFinite(endsAt) &&
     endsAt > Date.now();
   const permission = canSchedule
-    ? await Notifications.getPermissionsAsync()
+    ? await getDeviceNotificationPermission()
     : null;
 
-  if (!canSchedule || !permission?.granted) {
-    await cancelNotifications(notifications);
+  if (
+    !canSchedule ||
+    !shouldScheduleDeviceNotification(
+      Platform.OS,
+      enabled,
+      permission ?? 'denied',
+    )
+  ) {
+    await cancelNotifications(coffeeNotifications);
     return;
   }
 
   const desiredEnd = new Date(endsAt).toISOString();
-  const matching = notifications.filter(
+  const matching = coffeeNotifications.filter(
     (notification) =>
       notification.content.data?.timerId === timer.id &&
       notification.content.data?.endsAt === desiredEnd,
   );
   const keepId = matching[0]?.identifier;
   await cancelNotifications(
-    notifications.filter((notification) => notification.identifier !== keepId),
+    coffeeNotifications.filter(
+      (notification) => notification.identifier !== keepId,
+    ),
   );
 
   if (keepId) {
@@ -196,11 +266,12 @@ async function reconcileCoffeeNotification(
   });
 }
 
-async function getCoffeeNotificationsForUser(userId: string) {
+async function getDeviceNotificationsForUser(userId: string) {
   const scheduled = await Notifications.getAllScheduledNotificationsAsync();
   return scheduled.filter(
     (notification) =>
-      notification.content.data?.feature === COFFEE_NOTIFICATION_TAG &&
+      (notification.content.data?.feature === COFFEE_NOTIFICATION_TAG ||
+        notification.content.data?.feature === TURBO_NOTIFICATION_TAG) &&
       notification.content.data?.userId === userId,
   );
 }

@@ -10,6 +10,12 @@ export type DashboardSummary = {
   timezone: string;
   todayCount: number;
   lastSmokedAt: string | null;
+  turboSettings: {
+    limit: number;
+    windowMinutes: number;
+    cooldownMinutes: number;
+  };
+  turboWindowCount: number;
   activeTurbo: {
     cooldownEndsAt: string;
     cigaretteCount: number;
@@ -48,7 +54,9 @@ export async function getDashboardSummary(
 ): Promise<DashboardSummary> {
   const { data: profile, error: profileError } = await client
     .from('profiles')
-    .select('timezone')
+    .select(
+      'timezone, turbo_limit, turbo_window_minutes, turbo_cooldown_minutes',
+    )
     .eq('id', userId)
     .single();
 
@@ -57,7 +65,10 @@ export async function getDashboardSummary(
   }
 
   const today = formatLocalDate(now, profile.timezone);
-  const [dailyResult, latestResult, turboResult, coffeeResult] =
+  const windowStart = new Date(
+    now.getTime() - profile.turbo_window_minutes * 60_000,
+  ).toISOString();
+  const [dailyResult, latestResult, turboResult, coffeeResult, windowResult] =
     await Promise.all([
       client
         .from('daily_smoke_stats')
@@ -91,13 +102,19 @@ export async function getDashboardSummary(
         .order('id', { ascending: false })
         .limit(1)
         .maybeSingle(),
+      client
+        .from('smoke_logs')
+        .select('id', { count: 'exact', head: true })
+        .eq('user_id', userId)
+        .gte('smoked_at', windowStart),
     ]);
 
   const queryError =
     dailyResult.error ??
     latestResult.error ??
     turboResult.error ??
-    coffeeResult.error;
+    coffeeResult.error ??
+    windowResult.error;
   if (queryError) {
     throw new Error(getSmokeOperationMessage(queryError, 'load dashboard'));
   }
@@ -106,6 +123,12 @@ export async function getDashboardSummary(
     timezone: profile.timezone,
     todayCount: dailyResult.data?.cigarette_count ?? 0,
     lastSmokedAt: latestResult.data?.smoked_at ?? null,
+    turboSettings: {
+      limit: profile.turbo_limit,
+      windowMinutes: profile.turbo_window_minutes,
+      cooldownMinutes: profile.turbo_cooldown_minutes,
+    },
+    turboWindowCount: windowResult.count ?? 0,
     activeTurbo: turboResult.data
       ? {
           cooldownEndsAt: turboResult.data.cooldown_ends_at,

@@ -6,6 +6,7 @@ import {
 import {
   MAX_COFFEE_TIMER_COUNT,
   MAX_COFFEE_TIMER_MINUTES,
+  getCoffeeOperationMessage,
   validateCoffeeTimerDraft,
 } from '../src/features/coffee/coffee-validation';
 
@@ -88,6 +89,28 @@ describe('Coffee timer draft validation', () => {
 });
 
 describe('Coffee timer server responses', () => {
+  it('explains when Coffee Mode migrations are missing from the connected database', () => {
+    expect(
+      getCoffeeOperationMessage(
+        {
+          code: 'PGRST202',
+          message: 'Could not find the function public.coffee_timer_action',
+        },
+        'start timer',
+      ),
+    ).toMatch(/apply the latest Supabase migrations/i);
+
+    expect(
+      getCoffeeOperationMessage(
+        {
+          code: 'PGRST205',
+          message: 'Could not find the table public.coffee_timers',
+        },
+        'load timer',
+      ),
+    ).toMatch(/apply the latest Supabase migrations/i);
+  });
+
   it('parses valid timer data and rejects malformed timestamps or statuses', () => {
     expect(parseCoffeeTimer(validTimer)).toMatchObject({
       id: validTimer.id,

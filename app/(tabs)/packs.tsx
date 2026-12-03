@@ -38,6 +38,7 @@ export default function PacksScreen() {
   const [purchaseValidationError, setPurchaseValidationError] = useState<
     string | null
   >(null);
+  const [isPurchaseFormOpen, setIsPurchaseFormOpen] = useState(false);
 
   const handlePurchase = () => {
     const amount = parseMoneyAmount(purchaseAmount);
@@ -63,6 +64,7 @@ export default function PacksScreen() {
         onSuccess: () => {
           purchaseRequest.current = null;
           setPurchaseAmount('');
+          setIsPurchaseFormOpen(false);
         },
       },
     );
@@ -108,117 +110,6 @@ export default function PacksScreen() {
       title="Packs"
       description="Choose a brand, record what you paid, and track the 20 cigarettes in each pack."
     >
-      <Panel title="Buy a pack" icon="cart-outline">
-        <StepHeading
-          number="1"
-          title="Choose a brand"
-          description="The brand you select will be saved on this pack."
-        />
-        {brands.isPending ? <LoadingState label="Loading brands" /> : null}
-        {brands.isError ? (
-          <ErrorState
-            title="Could not load brands"
-            message={brands.error.message}
-          />
-        ) : null}
-        {brands.data?.length === 0 ? (
-          <EmptyState
-            title="No active brands"
-            message="An administrator must add a shared brand before you can buy a pack."
-          />
-        ) : null}
-        {isAdmin ? (
-          <AppButton
-            label="Add a new shared brand"
-            icon="add-circle-outline"
-            href="/admin/brands"
-          />
-        ) : null}
-        {brands.data?.map((brand) => {
-          const selected = brand.id === selectedBrandId;
-          return (
-            <Pressable
-              key={brand.id}
-              accessibilityRole="radio"
-              accessibilityState={{ checked: selected }}
-              onPress={() => setSelectedBrandId(brand.id)}
-              style={[
-                styles.brandChoice,
-                {
-                  backgroundColor: colors.surface,
-                  borderColor: selected ? colors.primary : colors.border,
-                },
-              ]}
-            >
-              <View style={styles.brandChoiceContent}>
-                <View style={styles.brandChoiceCopy}>
-                  <AppText style={{ fontWeight: selected ? '700' : '400' }}>
-                    {brand.name}
-                  </AppText>
-                  <AppText style={{ color: colors.muted }}>
-                    {CIGARETTES_PER_PACK} cigarettes
-                    {brand.reference_price !== null
-                      ? ` - Reference ${brand.reference_price.toFixed(2)}`
-                      : ''}
-                  </AppText>
-                </View>
-                <Ionicons
-                  name={selected ? 'checkmark-circle' : 'ellipse-outline'}
-                  size={24}
-                  color={selected ? colors.primary : colors.muted}
-                />
-              </View>
-            </Pressable>
-          );
-        })}
-        {!isAdmin && brands.data?.length ? (
-          <AppText style={{ color: colors.muted }}>
-            If your brand is missing, ask an administrator to add it to the
-            shared list.
-          </AppText>
-        ) : null}
-        {selectedBrand ? (
-          <AppText accessibilityRole="status" style={{ color: colors.primary }}>
-            Selected for this purchase: {selectedBrand.name} ·{' '}
-            {CIGARETTES_PER_PACK} cigarettes
-          </AppText>
-        ) : null}
-        <StepHeading
-          number="2"
-          title="Enter the amount paid"
-          description="This records your spending. There is no separate wallet."
-        />
-        <AuthTextField
-          label="Amount paid"
-          value={purchaseAmount}
-          onChangeText={(value) => {
-            setPurchaseAmount(value);
-            setPurchaseValidationError(null);
-          }}
-          keyboardType="decimal-pad"
-          error={purchaseValidationError}
-        />
-        {buyPack.isError ? (
-          <AppText accessibilityRole="alert" style={{ color: colors.danger }}>
-            {buyPack.error.message}
-          </AppText>
-        ) : null}
-        <AppButton
-          label={
-            buyPack.isPending
-              ? 'Buying…'
-              : selectedBrand
-                ? `Buy ${selectedBrand.name} pack · ${CIGARETTES_PER_PACK}`
-                : 'Choose a brand first'
-          }
-          icon="cart-outline"
-          onPress={handlePurchase}
-          disabled={
-            buyPack.isPending || brands.isPending || !brands.data?.length
-          }
-        />
-      </Panel>
-
       <PackSection
         title="Active packs"
         icon="cube-outline"
@@ -231,6 +122,126 @@ export default function PacksScreen() {
         <AppText accessibilityRole="alert" style={{ color: colors.danger }}>
           {setActivePack.error.message}
         </AppText>
+      ) : null}
+      <AppButton
+        label={isPurchaseFormOpen ? 'Close purchase form' : 'Buy a pack'}
+        icon={isPurchaseFormOpen ? 'close-circle-outline' : 'cart-outline'}
+        onPress={() => setIsPurchaseFormOpen((open) => !open)}
+      />
+      {isPurchaseFormOpen ? (
+        <Panel title="Buy a pack" icon="cart-outline">
+          <StepHeading
+            number="1"
+            title="Choose a brand"
+            description="The brand you select will be saved on this pack."
+          />
+          {brands.isPending ? <LoadingState label="Loading brands" /> : null}
+          {brands.isError ? (
+            <ErrorState
+              title="Could not load brands"
+              message={brands.error.message}
+            />
+          ) : null}
+          {brands.data?.length === 0 ? (
+            <EmptyState
+              title="No active brands"
+              message="An administrator must add a shared brand before you can buy a pack."
+            />
+          ) : null}
+          {isAdmin ? (
+            <AppButton
+              label="Add a new shared brand"
+              icon="add-circle-outline"
+              href="/admin/brands"
+            />
+          ) : null}
+          {brands.data?.map((brand) => {
+            const selected = brand.id === selectedBrandId;
+            return (
+              <Pressable
+                key={brand.id}
+                accessibilityRole="radio"
+                accessibilityState={{ checked: selected }}
+                onPress={() => setSelectedBrandId(brand.id)}
+                style={[
+                  styles.brandChoice,
+                  {
+                    backgroundColor: colors.surface,
+                    borderColor: selected ? colors.primary : colors.border,
+                  },
+                ]}
+              >
+                <View style={styles.brandChoiceContent}>
+                  <View style={styles.brandChoiceCopy}>
+                    <AppText style={{ fontWeight: selected ? '700' : '400' }}>
+                      {brand.name}
+                    </AppText>
+                    <AppText style={{ color: colors.muted }}>
+                      {CIGARETTES_PER_PACK} cigarettes
+                      {brand.reference_price !== null
+                        ? ` - Reference ${brand.reference_price.toFixed(2)}`
+                        : ''}
+                    </AppText>
+                  </View>
+                  <Ionicons
+                    name={selected ? 'checkmark-circle' : 'ellipse-outline'}
+                    size={24}
+                    color={selected ? colors.primary : colors.muted}
+                  />
+                </View>
+              </Pressable>
+            );
+          })}
+          {!isAdmin && brands.data?.length ? (
+            <AppText style={{ color: colors.muted }}>
+              If your brand is missing, ask an administrator to add it to the
+              shared list.
+            </AppText>
+          ) : null}
+          {selectedBrand ? (
+            <AppText
+              accessibilityRole="status"
+              style={{ color: colors.primary }}
+            >
+              Selected for this purchase: {selectedBrand.name} ·{' '}
+              {CIGARETTES_PER_PACK} cigarettes
+            </AppText>
+          ) : null}
+          <StepHeading
+            number="2"
+            title="Enter the amount paid"
+            description="This records your spending. There is no separate wallet."
+          />
+          <AuthTextField
+            label="Amount paid"
+            value={purchaseAmount}
+            onChangeText={(value) => {
+              setPurchaseAmount(value);
+              setPurchaseValidationError(null);
+            }}
+            keyboardType="decimal-pad"
+            error={purchaseValidationError}
+          />
+          {buyPack.isError ? (
+            <AppText accessibilityRole="alert" style={{ color: colors.danger }}>
+              {buyPack.error.message}
+            </AppText>
+          ) : null}
+          <AppButton
+            label={
+              buyPack.isPending
+                ? 'Buying…'
+                : selectedBrand
+                  ? `Buy ${selectedBrand.name} pack · ${CIGARETTES_PER_PACK}`
+                  : 'Choose a brand first'
+            }
+            icon="cart-outline"
+            onPress={handlePurchase}
+            disabled={
+              buyPack.isPending || brands.isPending || !brands.data?.length
+            }
+          />
+        </Panel>
       ) : null}
       <PackSection
         title="Finished packs"

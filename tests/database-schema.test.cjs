@@ -11,6 +11,7 @@ const userD = '90000000-0000-4000-8000-000000000002';
 const userE = '90000000-0000-4000-8000-000000000003';
 const userF = '90000000-0000-4000-8000-000000000004';
 const userG = '90000000-0000-4000-8000-000000000005';
+const userH = '90000000-0000-4000-8000-000000000006';
 const brandA = '30000000-0000-4000-8000-000000000003';
 const packA = '40000000-0000-4000-8000-000000000004';
 const packB = '50000000-0000-4000-8000-000000000005';
@@ -64,7 +65,9 @@ async function run() {
     ]);
 
     const profiles = await database.query(
-      'select id, timezone, is_admin from public.profiles order by id',
+      `select id, timezone, is_admin, turbo_limit,
+       turbo_window_minutes, turbo_cooldown_minutes
+       from public.profiles order by id`,
     );
     check(profiles.rows.length === 2, 'auth user trigger creates profiles');
     check(
@@ -73,12 +76,22 @@ async function run() {
       ),
       'profiles get the expected default timezone and no admin privileges',
     );
+    check(
+      profiles.rows.every(
+        (row) =>
+          row.turbo_limit === 3 &&
+          row.turbo_window_minutes === 60 &&
+          row.turbo_cooldown_minutes === 45,
+      ),
+      'profiles get the default Turbo threshold and rolling window',
+    );
     await database.query('insert into auth.users (id) values ($1)', [userC]);
     await database.query('insert into auth.users (id) values ($1), ($2)', [
       userD,
       userE,
     ]);
     await database.query('insert into auth.users (id) values ($1)', [userF]);
+    await database.query('insert into auth.users (id) values ($1)', [userH]);
     await database.query(
       `update public.profiles
        set timezone = 'America/Los_Angeles'
@@ -95,6 +108,47 @@ async function run() {
       /Invalid IANA time zone/,
     );
     check(true, 'profile timezone validation rejects invalid zones');
+
+    await database.exec('set role authenticated');
+    await database.query(
+      "select set_config('request.jwt.claim.sub', $1, false)",
+      [userA],
+    );
+    const savedTurboSettings = await database.query(
+      'select public.update_turbo_settings($1, $2, $3) as settings',
+      [4, 30, 20],
+    );
+    check(
+      savedTurboSettings.rows[0].settings.turbo_limit === 4 &&
+        savedTurboSettings.rows[0].settings.turbo_window_minutes === 30 &&
+        savedTurboSettings.rows[0].settings.turbo_cooldown_minutes === 20,
+      'users can save their own valid Turbo rules',
+    );
+    await expectDatabaseError(
+      database,
+      {
+        sql: 'select public.update_turbo_settings($1, $2, $3)',
+        params: [0, 30, 20],
+      },
+      /Invalid Turbo settings/,
+    );
+    check(true, 'Turbo settings reject invalid server-side values');
+    await expectDatabaseError(
+      database,
+      {
+        sql: `update public.profiles set turbo_limit = 1 where id = $1`,
+        params: [userA],
+      },
+      /permission denied/,
+    );
+    check(true, 'users can change Turbo rules only through the validated RPC');
+    await database.exec('reset role');
+    await database.query(
+      `update public.profiles
+       set turbo_limit = 3, turbo_window_minutes = 60, turbo_cooldown_minutes = 45
+       where id = $1`,
+      [userA],
+    );
 
     await database.exec(`
       insert into public.brands (id, name, is_active) values
@@ -891,6 +945,19 @@ async function run() {
         thresholdLog.rows[0].result.turbo_started === true,
       'Turbo starts at the inclusive cigarette threshold',
     );
+    const thresholdRetry = await database.query(
+      'select public.log_cigarette($1, null, $2) as result',
+      [requestId2, adminBrandId],
+    );
+    const thresholdRetryEvents = await database.query(
+      'select count(*)::integer as count from public.turbo_events where user_id = $1',
+      [userB],
+    );
+    check(
+      thresholdRetry.rows[0].result.duplicate === true &&
+        thresholdRetryEvents.rows[0].count === 1,
+      'retrying the threshold smoke log does not create another Turbo event',
+    );
     const requestId3 = 'a1000000-0000-4000-8000-000000000003';
     const cooldownLog = await database.query(
       `select public.log_cigarette($1, null, $2) as result`,
@@ -903,8 +970,81 @@ async function run() {
     check(
       cooldownLog.rows[0].result.turbo_active === true &&
         cooldownLog.rows[0].result.turbo_started === false &&
+        cooldownLog.rows[0].result.window_count === 4 &&
+        cooldownLog.rows[0].result.log.is_turbo === true &&
         turboEvents.rows[0].count === 1,
-      'active Turbo cooldown does not create duplicate events',
+      'logging continues above threshold during cooldown without duplicate events',
+    );
+
+    await database.query(
+      `select set_config('request.jwt.claim.sub', $1, false)`,
+      [userH],
+    );
+    await database.query(
+      'select public.update_turbo_settings($1, $2, $3)',
+      [2, 60, 1],
+    );
+    await database.exec('reset role');
+    await database.query(
+      `insert into public.smoke_logs (
+        user_id, source_type, smoked_at, request_id
+      ) values ($1, 'friend', now() - interval '61 minutes', $2)`,
+      [userH, 'a1000000-0000-4000-8000-000000000021'],
+    );
+    await database.exec('set role authenticated');
+    await database.query(
+      `select set_config('request.jwt.claim.sub', $1, false)`,
+      [userH],
+    );
+    const belowTurboThreshold = await database.query(
+      'select public.log_friend_cigarette($1) as result',
+      ['a1000000-0000-4000-8000-000000000022'],
+    );
+    check(
+      belowTurboThreshold.rows[0].result.window_count === 1 &&
+        belowTurboThreshold.rows[0].result.turbo_started === false,
+      'Turbo rolling window excludes logs just outside its boundary',
+    );
+    const atTurboThreshold = await database.query(
+      'select public.log_friend_cigarette($1) as result',
+      ['a1000000-0000-4000-8000-000000000023'],
+    );
+    check(
+      atTurboThreshold.rows[0].result.window_count === 2 &&
+        atTurboThreshold.rows[0].result.turbo_started === true &&
+        atTurboThreshold.rows[0].result.log.is_turbo === true,
+      'Turbo starts exactly at a user-configured threshold',
+    );
+    await database.query('select public.log_friend_cigarette($1) as result', [
+      'a1000000-0000-4000-8000-000000000024',
+    ]);
+    await database.exec(
+      `reset role;
+       update public.turbo_events
+       set cooldown_ends_at = now() - interval '1 second'
+       where user_id = '${userH}';
+       set role authenticated`,
+    );
+    await database.query(
+      `select set_config('request.jwt.claim.sub', $1, false)`,
+      [userH],
+    );
+    const afterCooldownExpiry = await database.query(
+      'select public.log_friend_cigarette($1) as result',
+      ['a1000000-0000-4000-8000-000000000025'],
+    );
+    const userHTurboEvents = await database.query(
+      'select count(*)::integer as count from public.turbo_events where user_id = $1',
+      [userH],
+    );
+    check(
+      afterCooldownExpiry.rows[0].result.turbo_started === true &&
+        userHTurboEvents.rows[0].count === 2,
+      'Turbo can start again after its saved cooldown expires',
+    );
+    await database.query(
+      `select set_config('request.jwt.claim.sub', $1, false)`,
+      [userB],
     );
     const friendRequestId = 'a1000000-0000-4000-8000-000000000011';
     const friendLog = await database.query(

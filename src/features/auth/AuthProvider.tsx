@@ -39,6 +39,7 @@ type AuthContextValue = {
   isAdmin: boolean;
   profileRoleStatus: ProfileRoleStatus;
   profileRoleError: string | null;
+  refreshProfileRole: () => Promise<void>;
   signUp: (
     email: string,
     password: string,
@@ -71,6 +72,7 @@ export function AuthProvider({
     error: string | null;
   } | null>(null);
   const currentUserId = useRef<string | null>(null);
+  const profileRoleRequest = useRef(0);
   const currentProfileRole =
     session && profileRole?.userId === session.user.id ? profileRole : null;
   const isAdmin = currentProfileRole?.isAdmin ?? false;
@@ -163,14 +165,8 @@ export function AuthProvider({
     };
   }, [applySession, client]);
 
-  useEffect(() => {
-    const userId = session?.user.id;
-    if (!userId) {
-      return;
-    }
-
-    let isCurrent = true;
-    const loadProfileRole = async () => {
+  const fetchProfileRole = useCallback(
+    async (userId: string) => {
       try {
         const { data, error } = await client
           .from('profiles')
@@ -178,36 +174,59 @@ export function AuthProvider({
           .eq('id', userId)
           .maybeSingle();
 
-        if (!isCurrent) {
-          return;
-        }
-
-        setProfileRole({
-          userId,
+        return {
           isAdmin: !error && data ? data.is_admin : false,
           error:
             error || !data
-              ? 'Could not verify your account permissions. Please try again.'
+              ? 'Could not verify your account permissions. Check your connection and Supabase project, then retry.'
               : null,
-        });
+        };
       } catch {
-        if (isCurrent) {
-          setProfileRole({
-            userId,
-            isAdmin: false,
-            error:
-              'Could not verify your account permissions. Please try again.',
-          });
-        }
+        return {
+          isAdmin: false,
+          error:
+            'Could not verify your account permissions. Check your connection and Supabase project, then retry.',
+        };
+      }
+    },
+    [client],
+  );
+
+  const refreshProfileRole = useCallback(async () => {
+    const userId = session?.user.id;
+    if (!userId) {
+      return;
+    }
+
+    const requestId = ++profileRoleRequest.current;
+    setProfileRole(null);
+    const result = await fetchProfileRole(userId);
+    if (profileRoleRequest.current === requestId) {
+      setProfileRole({ userId, ...result });
+    }
+  }, [fetchProfileRole, session?.user.id]);
+
+  useEffect(() => {
+    const userId = session?.user.id;
+    if (!userId) {
+      return;
+    }
+
+    let isCurrent = true;
+    const requestId = ++profileRoleRequest.current;
+    const loadRole = async () => {
+      const result = await fetchProfileRole(userId);
+      if (isCurrent && profileRoleRequest.current === requestId) {
+        setProfileRole({ userId, ...result });
       }
     };
 
-    void loadProfileRole();
-
+    void loadRole();
     return () => {
       isCurrent = false;
+      profileRoleRequest.current += 1;
     };
-  }, [client, session?.user.id]);
+  }, [fetchProfileRole, session?.user.id]);
 
   const actions = useMemo<AuthContextValue>(
     () => ({
@@ -218,6 +237,7 @@ export function AuthProvider({
       isAdmin,
       profileRoleStatus,
       profileRoleError,
+      refreshProfileRole,
       signUp: (email, password) =>
         signUpWithEmail(
           client.auth,
@@ -259,6 +279,7 @@ export function AuthProvider({
       profileRoleError,
       profileRoleStatus,
       queryClient,
+      refreshProfileRole,
       refreshSession,
       session,
       status,

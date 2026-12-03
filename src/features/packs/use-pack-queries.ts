@@ -2,11 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { useAuth } from '@/features/auth/AuthProvider';
 
-import {
-  buyPack,
-  getPackOverview,
-  setActivePack,
-} from './pack-service';
+import { buyPack, getPackOverview, setActivePack } from './pack-service';
 
 export function usePackOverview() {
   const { client, session } = useAuth();

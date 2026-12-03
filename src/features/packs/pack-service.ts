@@ -37,11 +37,7 @@ export async function getPackOverview(
       )
       .eq('user_id', userId)
       .order('created_at', { ascending: false }),
-    client
-      .from('profiles')
-      .select('active_pack_id')
-      .eq('id', userId)
-      .single(),
+    client.from('profiles').select('active_pack_id').eq('id', userId).single(),
   ]);
 
   const queryError = packsResult.error ?? profileResult.error;

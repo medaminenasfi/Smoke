@@ -16,6 +16,7 @@ import type { Brand } from '@/features/brands/brand-service';
 import { useBrandList } from '@/features/brands/use-brand-queries';
 import type { PackItem } from '@/features/packs/pack-service';
 import { usePackOverview } from '@/features/packs/use-pack-queries';
+import { formatTurboTimeRemaining } from '@/features/turbo/turbo-service';
 import { spacing } from '@/styles/tokens';
 import { useAppColors } from '@/styles/useAppColors';
 
@@ -29,6 +30,7 @@ import {
 type SmokeSource =
   | { type: 'pack'; id: string; label: string }
   | { type: 'friend'; brandId: string | null; label: string };
+type SmokeSourceKind = 'pack' | 'friend';
 
 type PendingLog = SmokeSource & { requestId: string };
 
@@ -47,6 +49,7 @@ function DashboardContent() {
   const [selectedSource, setSelectedSource] = useState<SmokeSource | null>(
     null,
   );
+  const [sourceKind, setSourceKind] = useState<SmokeSourceKind | null>(null);
   const [isChoosingSource, setIsChoosingSource] = useState(false);
   const [pendingLog, setPendingLog] = useState<PendingLog | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
@@ -79,7 +82,16 @@ function DashboardContent() {
       : pendingLog;
 
   const selectSource = (source: SmokeSource) => {
+    setSourceKind(source.type);
     setSelectedSource(source);
+    setPendingLog(null);
+    setFeedback(null);
+    setLogError(null);
+  };
+
+  const chooseSourceKind = (kind: SmokeSourceKind) => {
+    setSourceKind(kind);
+    setSelectedSource(null);
     setPendingLog(null);
     setFeedback(null);
     setLogError(null);
@@ -179,101 +191,135 @@ function DashboardContent() {
             onPress={() => {
               setFeedback(null);
               setLogError(null);
+              setSelectedSource(null);
+              setSourceKind(null);
               setIsChoosingSource(true);
             }}
           />
         ) : null}
         {isChoosingSource && !currentPendingLog ? (
           <View style={styles.feedbackGroup}>
-            <AppText variant="heading">Where did it come from?</AppText>
-            <AppText style={{ color: colors.muted }}>My pack</AppText>
-            {overview.isPending ? (
-              <LoadingState label="Loading your packs" />
-            ) : overview.isError ? null : activePacks.length === 0 ? (
-              <EmptyState
-                title="No active packs"
-                message="You can still record a cigarette from a friend."
+            <AppText variant="heading">Choose where it came from</AppText>
+            <View style={styles.sourceKindList}>
+              <SourceKindChoice
+                icon="cube-outline"
+                label="My pack"
+                selected={sourceKind === 'pack'}
+                onPress={() => chooseSourceKind('pack')}
               />
-            ) : (
+              <SourceKindChoice
+                icon="people-outline"
+                label="From a friend"
+                selected={sourceKind === 'friend'}
+                onPress={() => chooseSourceKind('friend')}
+              />
+            </View>
+
+            {sourceKind === 'pack' ? (
               <View style={styles.sourceList}>
-                {activePacks.map((pack) => (
+                <AppText style={{ color: colors.muted }}>
+                  Choose one of your purchased packs. One cigarette will be
+                  deducted after confirmation.
+                </AppText>
+                {overview.isPending ? (
+                  <LoadingState label="Loading your packs" />
+                ) : overview.isError ? (
+                  <ErrorState
+                    title="Could not load your packs"
+                    message={overview.error.message}
+                  />
+                ) : activePacks.length === 0 ? (
+                  <>
+                    <EmptyState
+                      title="You don’t have an active pack"
+                      message="Buy a pack to track it here, or choose From a friend."
+                    />
+                    <AppButton
+                      label="Buy a pack"
+                      icon="cart-outline"
+                      href="/packs"
+                    />
+                  </>
+                ) : (
+                  activePacks.map((pack) => (
+                    <SourceChoice
+                      key={pack.id}
+                      label={`${getPackLabel(pack)} · ${pack.cigarettes_remaining} left`}
+                      selected={
+                        currentSource?.type === 'pack' &&
+                        currentSource.id === pack.id
+                      }
+                      onPress={() =>
+                        selectSource({
+                          type: 'pack',
+                          id: pack.id,
+                          label: `your ${getPackLabel(pack)} pack`,
+                        })
+                      }
+                    />
+                  ))
+                )}
+              </View>
+            ) : null}
+
+            {sourceKind === 'friend' ? (
+              <View style={styles.sourceList}>
+                <AppText style={{ color: colors.muted }}>
+                  Pick a brand if you know it, or choose Brand unknown.
+                </AppText>
+                <SourceChoice
+                  label="Brand unknown"
+                  selected={
+                    currentSource?.type === 'friend' &&
+                    currentSource.brandId === null
+                  }
+                  onPress={() =>
+                    selectSource({
+                      type: 'friend',
+                      brandId: null,
+                      label: 'a friend',
+                    })
+                  }
+                />
+                {brands.isPending ? (
+                  <LoadingState label="Loading brands" />
+                ) : null}
+                {brands.isError ? (
+                  <View style={styles.feedbackGroup}>
+                    <ErrorState
+                      title="Could not load brands"
+                      message={brands.error.message}
+                    />
+                    <AppButton
+                      label="Retry brands"
+                      onPress={() => void brands.refetch()}
+                    />
+                  </View>
+                ) : null}
+                {brands.data?.map((brand) => (
                   <SourceChoice
-                    key={pack.id}
-                    label={`${getPackLabel(pack)} · ${pack.cigarettes_remaining} remaining`}
+                    key={brand.id}
+                    label={brand.name}
                     selected={
-                      currentSource?.type === 'pack' &&
-                      currentSource.id === pack.id
+                      currentSource?.type === 'friend' &&
+                      currentSource.brandId === brand.id
                     }
                     onPress={() =>
                       selectSource({
-                        type: 'pack',
-                        id: pack.id,
-                        label: `your ${getPackLabel(pack)} pack`,
+                        type: 'friend',
+                        brandId: brand.id,
+                        label: `a friend · ${brand.name}`,
                       })
                     }
                   />
                 ))}
               </View>
-            )}
-            {overview.isError ? (
-              <ErrorState
-                title="Could not load your packs"
-                message={overview.error.message}
-              />
             ) : null}
-
-            <AppText style={{ color: colors.muted }}>
-              From a friend · brand is optional
-            </AppText>
-            <SourceChoice
-              label="Brand unknown"
-              selected={
-                currentSource?.type === 'friend' &&
-                currentSource.brandId === null
-              }
-              onPress={() =>
-                selectSource({
-                  type: 'friend',
-                  brandId: null,
-                  label: 'a friend',
-                })
-              }
-            />
-            {brands.isPending ? <LoadingState label="Loading brands" /> : null}
-            {brands.isError ? (
-              <View style={styles.feedbackGroup}>
-                <ErrorState
-                  title="Could not load brands"
-                  message={brands.error.message}
-                />
-                <AppButton
-                  label="Retry brands"
-                  onPress={() => void brands.refetch()}
-                />
-              </View>
-            ) : null}
-            {brands.data?.map((brand) => (
-              <SourceChoice
-                key={brand.id}
-                label={brand.name}
-                selected={
-                  currentSource?.type === 'friend' &&
-                  currentSource.brandId === brand.id
-                }
-                onPress={() =>
-                  selectSource({
-                    type: 'friend',
-                    brandId: brand.id,
-                    label: `a friend · ${brand.name}`,
-                  })
-                }
-              />
-            ))}
             <AppButton
               label={
                 currentSource
                   ? `Review · ${currentSource.label}`
-                  : 'Choose a source first'
+                  : 'Choose a source and item first'
               }
               onPress={prepareLog}
               disabled={!currentSource || logMutation.isPending}
@@ -282,6 +328,7 @@ function DashboardContent() {
               label="Cancel"
               onPress={() => {
                 setSelectedSource(null);
+                setSourceKind(null);
                 setIsChoosingSource(false);
               }}
             />
@@ -422,14 +469,24 @@ function DashboardContent() {
                 }}
               >
                 {isTurboActive && summary.data.activeTurbo
-                  ? `TURBO active until ${new Date(
-                      summary.data.activeTurbo.cooldownEndsAt,
-                    ).toLocaleTimeString(undefined, {
-                      timeZone: summary.data.timezone,
-                    })}`
+                  ? `Turbo active · ${formatTurboTimeRemaining(
+                      (Date.parse(summary.data.activeTurbo.cooldownEndsAt) -
+                        now.getTime()) /
+                        1000,
+                    )} remaining`
                   : 'Turbo: Normal'}
               </AppText>
             </View>
+            <AppText style={{ color: colors.muted }}>
+              Rolling window: {summary.data.turboWindowCount} of{' '}
+              {summary.data.turboSettings.limit} cigarettes in the last{' '}
+              {summary.data.turboSettings.windowMinutes} min
+            </AppText>
+            <AppButton
+              label="Configure Turbo Mode"
+              icon="options-outline"
+              href="../turbo"
+            />
             <View style={styles.modeStatus}>
               <Ionicons name="cafe-outline" size={20} color={colors.primary} />
               <AppText style={{ color: colors.muted }}>
@@ -474,6 +531,47 @@ function DashboardContent() {
         )}
       </Panel>
     </AppScreen>
+  );
+}
+
+function SourceKindChoice({
+  icon,
+  label,
+  onPress,
+  selected,
+}: {
+  icon: React.ComponentProps<typeof Ionicons>['name'];
+  label: string;
+  onPress: () => void;
+  selected: boolean;
+}) {
+  const colors = useAppColors();
+
+  return (
+    <Pressable
+      accessibilityRole="radio"
+      accessibilityState={{ checked: selected }}
+      onPress={onPress}
+      style={[
+        styles.sourceKindChoice,
+        {
+          backgroundColor: colors.surface,
+          borderColor: selected ? colors.primary : colors.border,
+        },
+      ]}
+    >
+      <Ionicons
+        name={icon}
+        size={20}
+        color={selected ? colors.primary : colors.muted}
+      />
+      <AppText style={{ fontWeight: selected ? '700' : '400' }}>
+        {label}
+      </AppText>
+      {selected ? (
+        <Ionicons name="checkmark-circle" size={19} color={colors.primary} />
+      ) : null}
+    </Pressable>
   );
 }
 
@@ -672,6 +770,21 @@ const styles = StyleSheet.create({
   },
   sourceList: {
     gap: spacing.sm,
+  },
+  sourceKindList: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.sm,
+  },
+  sourceKindChoice: {
+    alignItems: 'center',
+    borderRadius: 12,
+    borderWidth: 1,
+    flexDirection: 'row',
+    gap: spacing.sm,
+    justifyContent: 'center',
+    minHeight: 48,
+    paddingHorizontal: spacing.md,
   },
   sourceChoice: {
     borderRadius: 10,

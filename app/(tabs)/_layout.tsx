@@ -75,6 +75,7 @@ export default function TabLayout() {
         }}
       />
       <Tabs.Screen name="coffee" options={{ href: null }} />
+      <Tabs.Screen name="turbo" options={{ href: null }} />
     </Tabs>
   );
 }

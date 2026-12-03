@@ -1,4 +1,12 @@
 import { readPublicAppConfig } from '@/lib/app-config';
+import appConfig from '../app.json';
+
+describe('Expo notification client configuration', () => {
+  it('includes Expo Notifications and a stable native app scheme', () => {
+    expect(appConfig.expo.plugins).toContain('expo-notifications');
+    expect(appConfig.expo.scheme).toBe('smoketracker');
+  });
+});
 
 const validEnvironment = {
   EXPO_PUBLIC_SUPABASE_URL: 'https://smoke-tracker.supabase.co',

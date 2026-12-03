@@ -15,21 +15,21 @@ This document turns the product specification in [`SMOKE_TRACKER_PROJECT.md`](./
 
 These decisions affect the database and user experience. Use the recommended MVP choices unless the product owner decides otherwise.
 
-| Decision | Recommended MVP behavior |
-|---|---|
-| App platform | **Confirmed: Expo React Native** with scheduled local notifications for Coffee/Turbo timers |
-| Account requirement | Require sign-in to save cloud data |
-| Admin setup | Promote the initial admin through a controlled database operation, never public signup |
-| Friend logging | Log from an owned pack or from a friend; a friend log may optionally include an active shared brand and never changes personal inventory |
-| Pack switching | Let the user select any active pack; do not silently finish another pack |
-| Empty pack | Reject logging against an empty/finished pack and offer to buy or select another |
-| Turbo threshold | Trigger when the configured threshold is reached, such as the third cigarette in the configured window |
-| Turbo cooldown | Cooldown changes the displayed mode and notification state; it never blocks logging |
-| Pack purchase | Buy directly; record the amount paid on the purchase for spending statistics; no separate wallet/top-up |
-| Week start | **Confirmed: Monday (ISO week)** |
-| Offline logging | MVP shows a clear offline error; do not claim a log was saved before server confirmation |
-| Notifications | **Confirmed Expo direction:** schedule local notifications and verify delivery on target devices |
-| Time zone | Store timestamps in UTC and group/report by each profile's validated IANA time zone (default `Africa/Tunis`) |
+| Decision            | Recommended MVP behavior                                                                                                                 |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| App platform        | **Confirmed: Expo React Native** with scheduled local notifications for Coffee/Turbo timers                                              |
+| Account requirement | Require sign-in to save cloud data                                                                                                       |
+| Admin setup         | Promote the initial admin through a controlled database operation, never public signup                                                   |
+| Friend logging      | Log from an owned pack or from a friend; a friend log may optionally include an active shared brand and never changes personal inventory |
+| Pack switching      | Let the user select any active pack; do not silently finish another pack                                                                 |
+| Empty pack          | Reject logging against an empty/finished pack and offer to buy or select another                                                         |
+| Turbo threshold     | Trigger when the configured threshold is reached, such as the third cigarette in the configured window                                   |
+| Turbo cooldown      | Cooldown changes the displayed mode and notification state; it never blocks logging                                                      |
+| Pack purchase       | Buy directly; record the amount paid on the purchase for spending statistics; no separate wallet/top-up                                  |
+| Week start          | **Confirmed: Monday (ISO week)**                                                                                                         |
+| Offline logging     | MVP shows a clear offline error; do not claim a log was saved before server confirmation                                                 |
+| Notifications       | **Confirmed Expo direction:** schedule local notifications and verify delivery on target devices                                         |
+| Time zone           | Store timestamps in UTC and group/report by each profile's validated IANA time zone (default `Africa/Tunis`)                             |
 
 ## 3. Release Milestones
 
@@ -130,7 +130,7 @@ The GitHub Actions workflow is configured to repeat the local checks. Its hosted
 
 ### Current progress
 
-The local PostgreSQL endpoint is reachable. The current `npm test` run passes 57 Jest tests and 79 PGlite migration/RLS checks. The local pgTAP suite runs 69 assertions; 64 pass and 5 fail: two expect only the test profiles globally, while three cover statistics, wallet top-ups, and purchases and remain unresolved. The local Coffee and friend-logging migrations are applied; feature migrations have not been applied to hosted Dev or Prod. Separate local concurrency checks confirmed that simultaneous purchases and smoke requests preserve wallet and pack invariants. Local schema lint exits with a pre-existing unused `v_profile` variable warning in `public.add_wallet_topup`; this Phase 5 issue was not changed. Hosted Auth URL/provider settings and a passing remote Dev pgTAP run remain unverified, so P2-01 remains in progress.
+The local PostgreSQL endpoint is reachable. The current `npm test` run passes 82 Jest tests and 86 PGlite migration/RLS checks. The local pgTAP suite runs 69 assertions; 64 pass and 5 fail: two expect only the test profiles globally, while three cover statistics, wallet top-ups, and purchases and remain unresolved. The local Coffee and friend-logging migrations are applied; feature migrations have not been applied to hosted Dev or Prod. Separate local concurrency checks confirmed that simultaneous purchases and smoke requests preserve wallet and pack invariants. Local schema lint exits with a pre-existing unused `v_profile` variable warning in `public.add_wallet_topup`; this Phase 5 issue was not changed. Hosted Auth URL/provider settings and a passing remote Dev pgTAP run remain unverified, so P2-01 remains in progress.
 
 ### Tasks
 
@@ -365,7 +365,7 @@ The Phase 6 and friend-logging migrations are applied only to local Supabase; th
 
 ### Implementation status
 
-The local statistics migration adds an authenticated, `SECURITY INVOKER` RPC that scopes results to `auth.uid()`, groups dates and hours in the profile's validated time zone, and returns day/week/month/all-time cigarette and saved-purchase totals, daily averages, an explicitly estimated purchase cost per cigarette, and bounded chart series. Summary totals use the user/time indexes; daily, monthly, and hourly chart queries constrain timestamps to their local-calendar windows. The Stats screen has accessible period radio controls, spending figures, explanatory estimate/average labels, bounded bar charts with text values, and loading/error/empty states. PGlite covers exact Monday and month boundaries, a spring DST transition, owner isolation, empty history, purchase-only and missing-pack-size cases, and 1,000 smoke logs. The latest `npm test` run passes 57 Jest tests and 79 PGlite checks. The 69-assertion local pgTAP suite has 5 failures tracked under Phase 2, including statistics, wallet, and purchase checks. Hosted deployment and interactive local UI acceptance remain outstanding.
+The local statistics migration adds an authenticated, `SECURITY INVOKER` RPC that scopes results to `auth.uid()`, groups dates and hours in the profile's validated time zone, and returns day/week/month/all-time cigarette and saved-purchase totals, daily averages, an explicitly estimated purchase cost per cigarette, and bounded chart series. Summary totals use the user/time indexes; daily, monthly, and hourly chart queries constrain timestamps to their local-calendar windows. The Stats screen has accessible period radio controls, spending figures, explanatory estimate/average labels, bounded bar charts with text values, and loading/error/empty states. PGlite covers exact Monday and month boundaries, a spring DST transition, owner isolation, empty history, purchase-only and missing-pack-size cases, and 1,000 smoke logs. The latest `npm test` run passes 82 Jest tests and 86 PGlite checks. The 69-assertion local pgTAP suite has 5 failures tracked under Phase 2, including statistics, wallet, and purchase checks. Hosted deployment and interactive local UI acceptance remain outstanding.
 
 ### Tasks
 
@@ -411,7 +411,7 @@ Manual UI acceptance and hosted deployment remain release follow-ups; they are n
 
 The local Phase 8 implementation adds the authenticated `coffee_timer_action` RPC and a protected Coffee Mode screen. Server-side checks enforce ownership, valid transitions, one open timer, positive values, and time/count pause-resume semantics. The screen supports time and cigarette-count goals, named presets, progress, pause/resume/reset/stop, and optional notification permission. Count completion is returned by smoke logging once; time notifications are reconciled on session restore and app foreground, canceled on timer changes and logout, and fall back to an in-app alert while active when native permission is unavailable. Web and device background delivery limitations are described in the UI and README.
 
-The Coffee migration is applied to local Supabase and covered by PGlite; no feature migrations have been deployed to hosted projects. The latest `npm test` run passes 57 Jest tests and 79 PGlite checks. The Expo web export validates bundling only, not interactive acceptance. Local notification delivery, app reload, and accessibility still require manual testing on target devices.
+The Coffee migration is applied to local Supabase and covered by PGlite; no feature migrations have been deployed to hosted projects. The latest `npm test` run passes 82 Jest tests and 86 PGlite checks. The Expo web export validates bundling only, not interactive acceptance. Local notification delivery, app reload, and accessibility still require manual testing on target devices.
 
 ### Tasks
 
@@ -453,43 +453,55 @@ Target-device delivery and interactive UI acceptance remain release follow-ups.
 
 ## 13. Phase 9 — Turbo Mode
 
+### Implementation status
+
+Phase 9 is implemented locally. Smoke logging evaluates the user's rolling window on the server, creates one cooldown event at the inclusive threshold, snapshots Turbo status on each log, and continues accepting logs during cooldown. The new Turbo settings screen saves bounded user-owned values through a validated RPC; dashboard/Home shows the rolling count and cooldown, and a newly triggered event produces an in-app warning. PGlite now covers settings authorization and bounds, rolling-window exclusion, threshold crossing, cooldown expiry, duplicate suppression, and logging during cooldown. Manual UI acceptance and applying the new migration to local Supabase remain outstanding; no hosted migrations were deployed.
+
 ### Tasks
 
-- [ ] **P9-01: Build Turbo settings**
+- [x] **P9-01: Build Turbo settings**
   - Configure cigarettes per window, window duration, and cooldown duration.
   - Validate all values and explain threshold semantics.
-- [ ] **P9-02: Implement server-side evaluation**
+- [x] **P9-02: Implement server-side evaluation**
   - Evaluate after a confirmed smoke log.
   - Use the user's configured rolling window.
   - Trigger when count is greater than or equal to the configured threshold.
   - Store a Turbo event and cooldown end timestamp only when no unexpired event exists.
   - Serialize per-user evaluation to prevent concurrent logs from creating duplicate active events.
   - Set the log's `is_turbo` snapshot for an already active or newly triggered event.
-- [ ] **P9-03: Build Turbo status UI**
+- [x] **P9-03: Build Turbo status UI**
   - Show current window count, configured threshold, and cooldown remaining.
   - Use text/icon plus color to convey status.
   - Allow cigarette logging during cooldown.
-- [ ] **P9-04: Implement event completion**
+- [x] **P9-04: Implement event completion**
   - Derive active status from `cooldown_ends_at > now()` on read; no scheduled job is required.
   - Preserve event rows for history without a mutable `completed` flag.
-- [ ] **P9-05: Implement warning**
+- [x] **P9-05: Implement warning**
   - Show an in-app warning on trigger.
   - Schedule or display a notification only where platform support is available.
   - Keep warning language factual and non-judgmental.
-- [ ] **P9-06: Test threshold and cooldown**
-  - Test below, exactly at, and above threshold.
-  - Test events on both sides of the rolling-window boundary.
-  - Test repeated requests, cooldown expiry, and continued logging during cooldown.
+- [x] **P9-06: Test threshold and cooldown**
+  - [x] Test below, exactly at, and above threshold.
+  - [x] Test events on both sides of the rolling-window boundary.
+  - [x] Test repeated requests, cooldown expiry, and continued logging during cooldown.
+  - [ ] Complete manual settings, Home status, and warning acceptance.
 
 ### Exit criteria
 
-- Turbo logic is server-consistent and does not lose smoke logs.
-- A Turbo warning never prevents honest tracking.
-- The displayed active state is derived from the saved cooldown timestamp.
+- [x] Turbo logic is server-consistent and does not lose smoke logs.
+- [x] A Turbo warning never prevents honest tracking.
+- [x] The displayed active state is derived from the saved cooldown timestamp.
+- [ ] Manual UI acceptance is complete and the migration is applied to the local Supabase stack.
 
 ## 14. Phase 10 — Expo Notifications and Client Setup
 
 Expo is selected for the MVP. PWA-only tasks below are deferred and must not be treated as launch blockers.
+
+### Implementation status
+
+Phase 10's Expo client work is implemented. Coffee timer alerts and Turbo trigger warnings now share one per-user device-alert preference and one OS-permission request path. Existing Coffee preference values are migrated in AsyncStorage without losing the user's choice. Turbo notifications are scheduled only on supported native platforms when the preference and permission are enabled; otherwise the app gives an in-app warning. Disabling alerts or logging out cancels both features' scheduled notifications. Coffee reconciliation retains a matching deadline schedule and removes stale Coffee schedules. Automated checks cover notification policy, Expo plugin/scheme configuration, settings migration compatibility, and the related Coffee/Turbo behavior.
+
+Physical Android/iOS installation, denied/revoked permission, suspension/reboot, and notification delivery remain manual acceptance items. Expo Go instructions are documented in the README. The PWA manifest and service worker remain deferred.
 
 ### Tasks
 
@@ -499,26 +511,25 @@ Expo is selected for the MVP. PWA-only tasks below are deferred and must not be 
   - Cache only versioned static assets and app shell.
   - Define cache upgrade and cleanup behavior.
   - Do not cache authenticated API responses in a way that can leak between accounts.
-- [ ] **P10-03: Add install UX**
-  - Explain installation where supported.
-  - Handle browsers that do not expose an install prompt, or provide native install guidance for Expo.
-- [ ] **P10-04: Implement platform notification permissions**
+- [x] **P10-03: Document Expo client installation**
+  - Document Expo Go setup and Windows/iOS build limitations.
+- [x] **P10-04: Implement shared platform notification permissions**
   - Reuse the Phase 8 Expo permission preference and reconciliation for Turbo warnings; do not duplicate permission prompts.
-  - For any future PWA, explain browser permission settings and background limitations.
-  - Handle denied, revoked, and unsupported states across remaining alert types.
+  - Handle denied, revoked, and unsupported states and preserve in-app fallback behavior.
 - [ ] **P10-05: Test target devices**
-  - For PWA, test install, update, offline shell, and notification behavior on target browsers.
-  - For Expo, test install and scheduled local alerts on target Android and iOS devices, including app suspension and reboot.
-  - Document platform limitations and fallback behavior.
-- [ ] **P10-06: Verify notification correctness**
+  - [x] Verify Expo Notifications plugin and app scheme configuration in automated checks.
+  - [ ] Test install and scheduled local alerts on physical Android and iOS devices, including app suspension and reboot.
+  - [x] Document platform limitations and in-app fallback behavior.
+- [x] **P10-06: Implement notification reconciliation**
   - Prevent duplicate schedules after pause, resume, reset, logout, or timer replacement.
   - Cancel stale scheduled alerts and reconcile them against persisted timer state.
+  - [ ] Manually confirm behavior on target devices.
 
 ### Exit criteria
 
-- The selected client installs on supported target devices.
-- For PWA, the service worker does not expose private cached content across users.
-- Notification UX accurately describes real platform support.
+- [ ] The Expo client installs and delivers notifications on supported target devices.
+- [x] The PWA service worker is deferred; no private web API data is cached.
+- [x] Notification UX describes platform support and provides an in-app fallback.
 
 ## 15. Phase 11 — Quality, Privacy, and Release Readiness
 

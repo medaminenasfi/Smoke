@@ -6,11 +6,11 @@ import { useAuth } from '@/features/auth/AuthProvider';
 
 import {
   alertCoffeeTimerDeadlineOnce,
-  cancelCoffeeNotificationsForUser,
-  hasCoffeeNotificationPermission,
+  cancelDeviceNotificationsForUser,
+  getDeviceNotificationPermission,
   synchronizeCoffeeNotification,
 } from './coffee-notifications';
-import { useCoffeeNotificationPreference } from './use-coffee-notification-preference';
+import { useDeviceNotificationPreference } from './use-device-notification-preference';
 import { useCoffeeTimer } from './use-coffee-queries';
 
 export function useCoffeeTimerLifecycle() {
@@ -19,7 +19,7 @@ export function useCoffeeTimerLifecycle() {
   const queryClient = useQueryClient();
   const timerQuery = useCoffeeTimer();
   const refetchTimer = timerQuery.refetch;
-  const notificationPreference = useCoffeeNotificationPreference();
+  const notificationPreference = useDeviceNotificationPreference();
   const previousAppState = useRef(AppState.currentState);
   const lastSyncError = useRef<string | null>(null);
   const [activeRevision, setActiveRevision] = useState(0);
@@ -38,6 +38,9 @@ export function useCoffeeTimerLifecycle() {
         void refetchTimer();
         void queryClient.invalidateQueries({
           queryKey: ['dashboard-summary', userId],
+        });
+        void queryClient.invalidateQueries({
+          queryKey: ['device-notification-permission', userId],
         });
       }
     });
@@ -114,7 +117,7 @@ export function useCoffeeTimerLifecycle() {
     const scheduleFallbackAlert = async () => {
       const nativePermission =
         notificationPreference.enabled &&
-        (await hasCoffeeNotificationPermission());
+        (await getDeviceNotificationPermission()) === 'granted';
       if (!isCurrent || nativePermission) {
         return;
       }
@@ -162,7 +165,7 @@ export function useCoffeeTimerLifecycle() {
   useEffect(
     () => () => {
       if (userId) {
-        void cancelCoffeeNotificationsForUser(userId).catch((error: unknown) =>
+        void cancelDeviceNotificationsForUser(userId).catch((error: unknown) =>
           console.error(
             'Could not cancel Coffee timer notifications after sign-out.',
             error,

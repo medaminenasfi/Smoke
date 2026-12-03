@@ -71,13 +71,21 @@ export function getCoffeeOperationMessage(
 ): string {
   const details =
     typeof error === 'object' && error !== null
-      ? (error as { code?: unknown; message?: unknown; status?: unknown })
+      ? (error as {
+          code?: unknown;
+          hint?: unknown;
+          message?: unknown;
+          status?: unknown;
+        })
       : {};
   const code = typeof details.code === 'string' ? details.code : undefined;
   const message =
     typeof details.message === 'string' ? details.message.toLowerCase() : '';
   const status =
     typeof details.status === 'number' ? details.status : undefined;
+  const hint =
+    typeof details.hint === 'string' ? details.hint.toLowerCase() : '';
+  const detailsText = `${message} ${hint}`;
 
   if (
     code === '42501' ||
@@ -95,6 +103,14 @@ export function getCoffeeOperationMessage(
     message.includes('active or paused coffee timer already exists')
   ) {
     return 'Finish or stop your current Coffee timer before starting another.';
+  }
+  if (
+    ((code === 'PGRST202' || code === '42883' || status === 404) &&
+      detailsText.includes('coffee_timer_action')) ||
+    ((code === 'PGRST205' || code === '42P01') &&
+      detailsText.includes('coffee_timers'))
+  ) {
+    return 'Coffee Mode is not enabled on this database yet. Apply the latest Supabase migrations, then reload the app.';
   }
   if (
     status === 0 ||

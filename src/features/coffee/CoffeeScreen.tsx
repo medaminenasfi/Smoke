@@ -12,7 +12,7 @@ import { useAuth } from '@/features/auth/AuthProvider';
 import { spacing } from '@/styles/tokens';
 import { useAppColors } from '@/styles/useAppColors';
 
-import { requestCoffeeNotificationPermission } from './coffee-notifications';
+import { requestDeviceNotificationPermission } from './coffee-notifications';
 import {
   getTimeRemainingSeconds,
   type CoffeeTimer,
@@ -24,7 +24,7 @@ import {
   type CoffeeTimerDraft,
   type CoffeeTimerDraftErrors,
 } from './coffee-validation';
-import { useCoffeeNotificationPreference } from './use-coffee-notification-preference';
+import { useDeviceNotificationPreference } from './use-device-notification-preference';
 import { useCoffeeTimer, useCoffeeTimerAction } from './use-coffee-queries';
 
 const INITIAL_DRAFT: CoffeeTimerDraft = {
@@ -52,7 +52,7 @@ export function CoffeeScreen() {
   const userId = session?.user.id;
   const timerQuery = useCoffeeTimer();
   const actionMutation = useCoffeeTimerAction();
-  const notificationPreference = useCoffeeNotificationPreference();
+  const notificationPreference = useDeviceNotificationPreference();
   const [draft, setDraft] = useState(INITIAL_DRAFT);
   const [fieldErrors, setFieldErrors] = useState<CoffeeTimerDraftErrors>({});
   const [actionError, setActionError] = useState<string | null>(null);
@@ -127,11 +127,12 @@ export function CoffeeScreen() {
         return;
       }
 
-      const permission = await requestCoffeeNotificationPermission();
+      const permission = await requestDeviceNotificationPermission();
+      await notificationPreference.refreshPermission();
       await timerQuery.refetch();
       if (permission === 'unsupported') {
         setNotificationError(
-          'Web does not support background timer alerts. Keep Coffee Mode open to see the timer finish.',
+          'Web cannot deliver background alerts. Keep the app open to see Coffee timer completion and Turbo warnings.',
         );
         return;
       }
@@ -162,7 +163,7 @@ export function CoffeeScreen() {
   return (
     <AppScreen
       title="Coffee Mode"
-      description="Set a time or cigarette-count goal. This timer supports personal tracking and does not guarantee a notification when the app is closed."
+      description="Set a time or cigarette-count goal. On supported devices, enabled alerts may notify you when a time goal ends; web shows completion in-app while open."
     >
       {timerQuery.isPending ? (
         <LoadingState label="Loading your Coffee timer" />
@@ -186,6 +187,8 @@ export function CoffeeScreen() {
             complete={timerIsComplete}
             remainingSeconds={activeTimeRemaining}
             notificationsEnabled={notificationsEnabled}
+            notificationPermission={notificationPreference.permission}
+            notificationPermissionError={notificationPreference.permissionError}
             isSavingPreference={isSavingPreference}
             onChangeNotifications={(enabled) =>
               void changeNotificationPreference(enabled)
@@ -338,6 +341,8 @@ export function CoffeeScreen() {
             enabled={notificationsEnabled}
             disabled={isSavingPreference}
             onChange={changeNotificationPreference}
+            permission={notificationPreference.permission}
+            permissionError={notificationPreference.permissionError}
           />
           <AppButton
             disabled={actionMutation.isPending}
@@ -355,6 +360,8 @@ function TimerPanel({
   isActionPending,
   isSavingPreference,
   notificationsEnabled,
+  notificationPermission,
+  notificationPermissionError,
   now,
   onAction,
   onChangeNotifications,
@@ -366,6 +373,8 @@ function TimerPanel({
   isActionPending: boolean;
   isSavingPreference: boolean;
   notificationsEnabled: boolean;
+  notificationPermission?: 'granted' | 'denied' | 'unsupported';
+  notificationPermissionError: boolean;
   now: number;
   onAction: (action: CoffeeTimerAction) => void;
   onChangeNotifications: (enabled: boolean) => void;
@@ -447,6 +456,8 @@ function TimerPanel({
         enabled={notificationsEnabled}
         disabled={isSavingPreference}
         onChange={onChangeNotifications}
+        permission={notificationPermission}
+        permissionError={notificationPermissionError}
       />
 
       {!complete ? (
@@ -537,22 +548,43 @@ function NotificationPreference({
   disabled,
   enabled,
   onChange,
+  permission,
+  permissionError,
 }: {
   disabled: boolean;
   enabled: boolean;
   onChange: (enabled: boolean) => void;
+  permission?: 'granted' | 'denied' | 'unsupported';
+  permissionError: boolean;
 }) {
   const colors = useAppColors();
   return (
     <View style={styles.notificationPreference}>
       <View style={styles.notificationText}>
-        <AppText style={{ fontWeight: '700' }}>
-          Enable device timer alerts
-        </AppText>
+        <AppText style={{ fontWeight: '700' }}>Enable device alerts</AppText>
         <AppText style={{ color: colors.muted }}>
-          Optional for time goals. Web and device settings may limit alerts
-          while the app is closed; Coffee Mode still shows completion in-app.
+          On supported devices, alerts cover Coffee timer goals and newly
+          triggered Turbo Mode. In-app status remains available if permission is
+          off.
         </AppText>
+        {enabled && permissionError ? (
+          <AppText accessibilityRole="status" style={{ color: colors.danger }}>
+            Could not check device notification permission. Timer and Turbo
+            status remain available in the app.
+          </AppText>
+        ) : null}
+        {enabled && permission === 'denied' ? (
+          <AppText accessibilityRole="status" style={{ color: colors.danger }}>
+            Device permission is off. Enable notifications for Smoke Tracker in
+            your device settings; in-app alerts still work.
+          </AppText>
+        ) : null}
+        {enabled && permission === 'unsupported' ? (
+          <AppText accessibilityRole="status" style={{ color: colors.muted }}>
+            Background notifications are unsupported here. Keep the app open to
+            see timer completion and Turbo warnings.
+          </AppText>
+        ) : null}
       </View>
       <Switch
         accessibilityLabel="Enable Coffee Mode notifications"

@@ -405,6 +405,14 @@ export type Database = {
         Args: { p_brand_id?: string; p_request_id: string };
         Returns: Json;
       };
+      update_turbo_settings: {
+        Args: {
+          p_turbo_cooldown_minutes: number;
+          p_turbo_limit: number;
+          p_turbo_window_minutes: number;
+        };
+        Returns: Json;
+      };
       set_active_pack: { Args: { p_pack_id: string }; Returns: Json };
     };
     Enums: {
