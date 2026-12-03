@@ -32,7 +32,7 @@ export default function StatsScreen() {
   return (
     <AppScreen
       title="Statistics"
-      description="Your totals use your profile time zone. Spending is based on saved pack purchases; wallet top-ups are shown separately."
+      description="Your totals use your profile time zone. Spending is the amount recorded when you buy packs."
     >
       {statistics.isPending ? (
         <LoadingState label="Loading your statistics" />
@@ -163,14 +163,6 @@ function SummaryPanel({
         Cost per cigarette is estimated from saved purchase prices and known
         pack sizes. Averages include every calendar day in the period through{' '}
         {data.asOfDate}; all-time averages start from the first recorded item.
-      </AppText>
-      <Metric
-        label="Available wallet balance"
-        value={formatAmount(data.walletBalance)}
-      />
-      <AppText style={{ color: colors.muted }}>
-        Wallet balance is top-ups minus pack purchases. Top-ups are not counted
-        as spending.
       </AppText>
     </View>
   );

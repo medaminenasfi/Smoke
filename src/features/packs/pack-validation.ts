@@ -14,17 +14,10 @@ export function parseMoneyAmount(value: string): number | null {
 
 export function getPackOperationMessage(
   error: unknown,
-  action: 'load packs' | 'add wallet top-up' | 'buy pack' | 'switch pack',
+  action: 'load packs' | 'buy pack' | 'switch pack',
 ): string {
   const details = getErrorDetails(error);
   const message = details.message?.toLowerCase() ?? '';
-
-  if (
-    details.code === 'P0001' &&
-    message.includes('insufficient wallet balance')
-  ) {
-    return 'Your wallet balance is too low for this purchase.';
-  }
 
   if (
     details.code === 'P0001' &&

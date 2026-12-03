@@ -3,7 +3,6 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/features/auth/AuthProvider';
 
 import {
-  addWalletTopup,
   buyPack,
   getPackOverview,
   setActivePack,
@@ -22,26 +21,6 @@ export function usePackOverview() {
       }
       return getPackOverview(client, userId);
     },
-  });
-}
-
-export function useAddWalletTopup() {
-  const { client } = useAuth();
-  const queryClient = useQueryClient();
-
-  return useMutation({
-    mutationFn: ({
-      requestId,
-      amount,
-    }: {
-      requestId: string;
-      amount: number;
-    }) => addWalletTopup(client, requestId, amount),
-    onSuccess: () =>
-      Promise.all([
-        queryClient.invalidateQueries({ queryKey: ['pack-overview'] }),
-        queryClient.invalidateQueries({ queryKey: ['statistics'] }),
-      ]),
   });
 }
 

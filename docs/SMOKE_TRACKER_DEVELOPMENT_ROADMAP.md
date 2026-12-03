@@ -25,8 +25,7 @@ These decisions affect the database and user experience. Use the recommended MVP
 | Empty pack | Reject logging against an empty/finished pack and offer to buy or select another |
 | Turbo threshold | Trigger when the configured threshold is reached, such as the third cigarette in the configured window |
 | Turbo cooldown | Cooldown changes the displayed mode and notification state; it never blocks logging |
-| Wallet | Include top-ups; balance equals top-ups minus pack purchases, and purchases cannot exceed available balance |
-| Insufficient wallet balance | **Confirmed: block purchase** and ask the user to add a self-recorded top-up first |
+| Pack purchase | Buy directly; record the amount paid on the purchase for spending statistics; no separate wallet/top-up |
 | Week start | **Confirmed: Monday (ISO week)** |
 | Offline logging | MVP shows a clear offline error; do not claim a log was saved before server confirmation |
 | Notifications | **Confirmed Expo direction:** schedule local notifications and verify delivery on target devices |
@@ -60,7 +59,7 @@ Detailed Phase 0 deliverables, journeys, wireframes, accessibility requirements,
   - Review the MVP inclusion/defer lists and product rules in the Phase 0 companion document.
   - Confirm the owner's scope acceptance before Phase 1.
 - [x] **P0-02: Map user journeys**
-  - Document account, dashboard, personal-pack/friend-source, purchase/wallet, statistics, Coffee Mode, Turbo, and admin journeys in the Phase 0 companion document.
+  - Document account, dashboard, personal-pack/friend-source, purchase, statistics, Coffee Mode, Turbo, and admin journeys in the Phase 0 companion document.
   - Include success, failure, and recovery behavior for each critical flow.
 - [x] **P0-03: Define wireframes**
   - Draft mobile-first text wireframes for dashboard, source picker, packs/purchase, statistics, Coffee Mode, Turbo/settings, and auth/admin screens.
@@ -69,15 +68,15 @@ Detailed Phase 0 deliverables, journeys, wireframes, accessibility requirements,
   - Document accessibility and responsive requirements for the Expo client in the Phase 0 companion document.
   - Cover keyboard, screen-reader, contrast, reduced-motion, touch-target, chart alternative, and small-screen behavior.
 - [x] **P0-05: Create acceptance examples**
-  - Use the companion document's observable examples for authorization, smoke/pack, Turbo, time-zone, wallet, Coffee, and admin behavior.
+  - Use the companion document's observable examples for authorization, smoke/pack, Turbo, time-zone, purchase, Coffee, and admin behavior.
 - [x] **P0-06: Decide notification/platform requirement**
   - Owner selected Expo so local notifications can be scheduled for timer alerts; validate device behavior during implementation.
-- [x] **P0-07: Confirm wallet purchase policy**
-  - Owner selected sufficient-balance-only purchases; users self-record a top-up before buying and balances cannot go negative.
+- [x] **P0-07: Confirm pack purchase flow**
+  - Owner selected direct pack purchases; record the amount paid on each purchase without a separate wallet/top-up.
 - [x] **P0-08: Accept UX baseline**
   - Week start is confirmed as Monday (ISO).
   - Owner approved the Phase 0 UX baseline and proposed defaults.
-  - Week start is Monday (ISO); Expo and the sufficient-wallet rule are confirmed.
+  - Week start is Monday (ISO); Expo and direct pack purchases are confirmed.
 
 ### Exit criteria
 
@@ -85,7 +84,7 @@ Detailed Phase 0 deliverables, journeys, wireframes, accessibility requirements,
 - Wireframes cover all launch routes and non-happy states.
 - Product owner has accepted the time-zone behavior and Turbo threshold rule.
 - Product owner has selected Monday as the week-start day.
-- Product owner has selected Expo and confirmed the insufficient-wallet purchase policy.
+- Product owner has selected Expo and confirmed pack purchases do not require a separate wallet.
 - Product owner accepted scope, user journeys, and the UX baseline.
 
 ## 5. Phase 1 — Repository and App Foundation
@@ -276,7 +275,7 @@ The shared catalog, searchable user view, admin create/edit/archive screens, and
 
 ### Implementation status
 
-The local migration adds an owner-safe active-pack reference, an invoker-secure wallet balance view, append-only idempotent wallet top-ups, an atomic idempotent pack purchase RPC, and a validated pack-selection RPC. The Packs screen lists active and finished packs, shows the wallet ledger and balance, supports self-recorded top-ups and brand-based purchases, previews the resulting balance/shortfall, and persists the selected active pack. Phase 5, Phase 6, and Phase 7 database migrations are applied locally and generated types are current. The latest Jest, PGlite migration/RLS, TypeScript, lint, and formatting checks pass. The local concurrency test prevented overspending as expected. Interactive Phase 5 acceptance and a completed pgTAP run remain outstanding; Phase 4–7 migrations have not been deployed to hosted Dev or Prod. Wallet top-ups record user-entered budget credits; they do not process or verify payments. The product specification has not selected a currency, so the UI currently displays amounts with two decimal places and no currency symbol.
+The Packs screen lists active and finished packs, records the amount paid with each direct purchase, and persists the selected active pack. Every new pack contains exactly 20 cigarettes. A separate wallet/top-up is not part of the purchase flow; legacy wallet schema and data are retained but are not used by the app. The direct purchase RPC is idempotent and creates the purchase and pack atomically. Interactive Phase 5 acceptance remains outstanding; hosted deployment status is described in the repository README. Amounts use two decimal places without a currency symbol because no currency was selected.
 
 ### Tasks
 
@@ -288,13 +287,11 @@ The local migration adds an owner-safe active-pack reference, an invoker-secure 
   - Select an active shared brand and display its configured pack size.
   - Use the brand's configured pack size for the new pack.
   - Enter and validate actual price paid.
-- [x] **P5-03: Build wallet top-up flow**
-  - Let a user add a positive amount and show the ledger and available balance.
-  - Top-ups are append-only credits; clients cannot directly insert or edit ledger rows.
+- [x] **P5-03: Record purchase amount**
+  - Record the actual amount paid with the pack purchase for spending statistics.
+  - Do not require or display a separate wallet/top-up flow.
 - [x] **P5-04: Implement atomic purchase operation**
-  - Create the purchase, new pack, and matching wallet debit in one database transaction/RPC.
-  - Lock the user's profile row before checking balance so concurrent purchases cannot overspend.
-  - Reject purchases above the available balance.
+  - Create the purchase and new pack in one database transaction/RPC.
   - Accept an idempotency request ID and return the prior result on retries.
   - Associate the selected brand and actual paid amount.
   - Return the created pack and purchase record.
@@ -306,13 +303,13 @@ The local migration adds an owner-safe active-pack reference, an invoker-secure 
   - Prevent remaining count from going below zero.
   - Clear the active selection when a pack is marked finished and show it in the finished list.
   - Show an empty active-pack state with a direct route to buying another pack.
-- [x] **P5-07: Add pack, wallet, and purchase tests**
-  - Test top-up, sufficient/insufficient balance, concurrent purchases, invalid price, and ownership boundaries.
-  - Verify purchase, wallet debit, and pack creation cannot diverge on a failed operation or retry.
+- [x] **P5-07: Add pack and purchase tests**
+  - Test direct purchase, fixed pack size, invalid price, idempotent retry, and ownership boundaries.
+  - Verify purchase and pack creation cannot diverge on a failed operation or retry.
 
 ### Exit criteria
 
-- [x] Pack inventory, purchases, and wallet balance are updated atomically and remain consistent after refresh.
+- [x] Pack inventory and purchase records are updated atomically and remain consistent after refresh.
 - [x] A user cannot create or select another user's packs.
 - [x] Pack consumption cannot become negative for smoke logging; the RPC locks the user and pack rows and the database and local concurrency tests cover retry, finish-at-zero, and finished-pack rejection.
 
@@ -368,7 +365,7 @@ The Phase 6 and friend-logging migrations are applied only to local Supabase; th
 
 ### Implementation status
 
-The local statistics migration adds an authenticated, `SECURITY INVOKER` RPC that scopes results to `auth.uid()`, groups dates and hours in the profile's validated time zone, and returns day/week/month/all-time cigarette and saved-purchase totals, wallet balance, daily averages, an explicitly estimated purchase cost per cigarette, and bounded chart series. Summary totals use the user/time indexes; daily, monthly, and hourly chart queries constrain timestamps to their local-calendar windows. The Stats screen has accessible period radio controls, separate spending and wallet figures, explanatory estimate/average labels, bounded bar charts with text values, and loading/error/empty states. PGlite covers exact Monday and month boundaries, a spring DST transition, owner isolation, empty history, purchase-only and missing-pack-size cases, and 1,000 smoke logs. The latest `npm test` run passes 57 Jest tests and 79 PGlite checks. The 69-assertion local pgTAP suite has 5 failures tracked under Phase 2, including statistics, wallet, and purchase checks. Hosted deployment and interactive local UI acceptance remain outstanding.
+The local statistics migration adds an authenticated, `SECURITY INVOKER` RPC that scopes results to `auth.uid()`, groups dates and hours in the profile's validated time zone, and returns day/week/month/all-time cigarette and saved-purchase totals, daily averages, an explicitly estimated purchase cost per cigarette, and bounded chart series. Summary totals use the user/time indexes; daily, monthly, and hourly chart queries constrain timestamps to their local-calendar windows. The Stats screen has accessible period radio controls, spending figures, explanatory estimate/average labels, bounded bar charts with text values, and loading/error/empty states. PGlite covers exact Monday and month boundaries, a spring DST transition, owner isolation, empty history, purchase-only and missing-pack-size cases, and 1,000 smoke logs. The latest `npm test` run passes 57 Jest tests and 79 PGlite checks. The 69-assertion local pgTAP suite has 5 failures tracked under Phase 2, including statistics, wallet, and purchase checks. Hosted deployment and interactive local UI acceptance remain outstanding.
 
 ### Tasks
 
@@ -381,9 +378,9 @@ The local statistics migration adds an authenticated, `SECURITY INVOKER` RPC tha
 - [x] **P7-03: Implement spending summaries**
   - Today, current week, current month, and all-time purchase totals.
   - Count only saved purchases; do not infer purchase cost from the current brand price.
-- [x] **P7-04: Implement wallet balance**
-  - Calculate credits minus purchase debits from the append-only ledger.
-  - Display available balance separately from spending totals.
+- [x] **P7-04: Summarize recorded purchase spending**
+  - Sum saved pack purchase amounts for the selected period.
+  - Do not include self-recorded wallet credits or balances in the app's spending flow.
 - [x] **P7-05: Implement cost metrics**
   - Define cost per cigarette and behavior when there are purchases but no logs, or logs but no known purchase price.
   - Label estimates clearly.
@@ -611,7 +608,7 @@ Only start these after the MVP milestones are stable and user feedback supports 
   - Configure OAuth provider and redirect URLs.
   - Test account linking and existing email/password users.
 - [ ] **P13-04: Budget planning and payments**
-  - This is limited to budget planning or payment integrations; self-recorded wallet top-ups and purchase debits are already part of MVP.
+  - This is limited to budget planning or payment integrations; direct purchase price records are already part of the MVP.
 - [ ] **P13-05: Data export**
   - Provide user-owned CSV/JSON export with safe download handling.
 - [ ] **P13-06: Presets and personalization**

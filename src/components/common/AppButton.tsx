@@ -1,15 +1,30 @@
 import { Link, type Href } from 'expo-router';
-import { useState } from 'react';
-import { Pressable, StyleSheet } from 'react-native';
+import { useState, type ComponentProps } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 
 import { spacing } from '@/styles/tokens';
 import { useAppColors } from '@/styles/useAppColors';
 
 import { AppText } from './AppText';
 
+type ButtonIconName = ComponentProps<typeof Ionicons>['name'];
+
 type AppButtonProps =
-  | { label: string; href: Href; disabled?: boolean; onPress?: never }
-  | { label: string; onPress: () => void; disabled?: boolean; href?: never };
+  | {
+      label: string;
+      href: Href;
+      disabled?: boolean;
+      icon?: ButtonIconName;
+      onPress?: never;
+    }
+  | {
+      label: string;
+      onPress: () => void;
+      disabled?: boolean;
+      icon?: ButtonIconName;
+      href?: never;
+    };
 
 export function AppButton(props: AppButtonProps) {
   const colors = useAppColors();
@@ -36,9 +51,14 @@ export function AppButton(props: AppButtonProps) {
         },
       ]}
     >
-      <AppText style={[styles.label, { color: colors.background }]}>
-        {label}
-      </AppText>
+      <View style={styles.content}>
+        {props.icon ? (
+          <Ionicons name={props.icon} size={20} color={colors.background} />
+        ) : null}
+        <AppText style={[styles.label, { color: colors.background }]}>
+          {label}
+        </AppText>
+      </View>
     </Pressable>
   );
 
@@ -59,6 +79,11 @@ const styles = StyleSheet.create({
     minHeight: 48,
     justifyContent: 'center',
     paddingHorizontal: spacing.lg,
+  },
+  content: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: spacing.sm,
   },
   label: {
     fontWeight: '700',

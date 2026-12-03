@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 
 import {
   AppButton,
@@ -174,6 +175,7 @@ function DashboardContent() {
         {!isChoosingSource && !currentPendingLog ? (
           <AppButton
             label="I smoked"
+            icon="add-circle-outline"
             onPress={() => {
               setFeedback(null);
               setLogError(null);
@@ -329,77 +331,121 @@ function DashboardContent() {
 
       {summary.data ? (
         <>
-          <Panel title="Today's count">
-            <AppText variant="title">{summary.data.todayCount}</AppText>
-            <AppText style={{ color: colors.muted }}>
-              {summary.data.todayCount === 1 ? 'cigarette' : 'cigarettes'} today
-            </AppText>
-            <AppText style={{ color: colors.muted }}>
-              Last smoked:{' '}
-              {summary.data.lastSmokedAt
-                ? formatElapsedSince(summary.data.lastSmokedAt, now)
-                : 'No cigarettes recorded yet'}
-            </AppText>
-            {summary.data.lastSmokedAt ? (
-              <AppText style={{ color: colors.muted }}>
-                {new Date(summary.data.lastSmokedAt).toLocaleString(undefined, {
-                  timeZone: summary.data.timezone,
-                })}
-              </AppText>
-            ) : null}
-          </Panel>
-
-          <Panel title="Current pack">
-            {overview.isPending ? (
-              <LoadingState label="Loading your active pack" />
-            ) : overview.data?.activePackId && activePack ? (
-              <>
-                <AppText variant="heading">{getPackLabel(activePack)}</AppText>
-                <AppText style={{ color: colors.muted }}>
-                  {activePack.cigarettes_remaining} of{' '}
-                  {activePack.cigarettes_initial} cigarettes remaining
-                </AppText>
-                <AppButton label="Manage packs" href="/packs" />
-              </>
-            ) : (
-              <>
-                <EmptyState
-                  title="No active pack selected"
-                  message={
-                    activePacks.length > 0
-                      ? 'Choose a pack below, or select one in Packs.'
-                      : 'You can still record from a shared brand, or buy a pack.'
-                  }
-                />
-                <AppButton label="Manage packs" href="/packs" />
-              </>
-            )}
-          </Panel>
-
-          <Panel title="Modes">
-            <AppText
-              style={{
-                color: isTurboActive ? colors.danger : colors.muted,
-                fontWeight: isTurboActive ? '700' : '400',
-              }}
+          <View style={styles.overviewGrid}>
+            <View
+              style={[
+                styles.overviewCard,
+                { backgroundColor: colors.surface, borderColor: colors.border },
+              ]}
             >
-              {isTurboActive && summary.data.activeTurbo
-                ? `TURBO active until ${new Date(
-                    summary.data.activeTurbo.cooldownEndsAt,
-                  ).toLocaleTimeString(undefined, {
-                    timeZone: summary.data.timezone,
-                  })}`
-                : 'Turbo: Normal'}
-            </AppText>
-            <AppText style={{ color: colors.muted }}>
-              {getCoffeeModeLabel(summary.data.coffeeTimer, now)}
-            </AppText>
-            <AppButton label="Open Coffee Mode" href="../coffee" />
+              <View style={styles.overviewHeading}>
+                <Ionicons
+                  name="stats-chart-outline"
+                  size={20}
+                  color={colors.primary}
+                />
+                <AppText style={{ color: colors.muted, fontWeight: '700' }}>
+                  Smoked today
+                </AppText>
+              </View>
+              <AppText variant="title">{summary.data.todayCount}</AppText>
+              <AppText style={{ color: colors.muted }}>
+                {summary.data.todayCount === 1 ? 'cigarette' : 'cigarettes'}
+              </AppText>
+              <AppText style={{ color: colors.muted }}>
+                {summary.data.lastSmokedAt
+                  ? `Last: ${formatElapsedSince(summary.data.lastSmokedAt, now)}`
+                  : 'No logs yet today'}
+              </AppText>
+              {summary.data.lastSmokedAt ? (
+                <AppText style={{ color: colors.muted }}>
+                  {new Date(summary.data.lastSmokedAt).toLocaleTimeString(
+                    undefined,
+                    { timeZone: summary.data.timezone },
+                  )}
+                </AppText>
+              ) : null}
+            </View>
+
+            <View
+              style={[
+                styles.overviewCard,
+                { backgroundColor: colors.surface, borderColor: colors.border },
+              ]}
+            >
+              <View style={styles.overviewHeading}>
+                <Ionicons
+                  name="cube-outline"
+                  size={20}
+                  color={colors.primary}
+                />
+                <AppText style={{ color: colors.muted, fontWeight: '700' }}>
+                  Current pack
+                </AppText>
+              </View>
+              {activePack ? (
+                <>
+                  <AppText variant="heading" numberOfLines={1}>
+                    {getPackLabel(activePack)}
+                  </AppText>
+                  <AppText variant="title">
+                    {activePack.cigarettes_remaining}
+                  </AppText>
+                  <AppText style={{ color: colors.muted }}>
+                    of {activePack.cigarettes_initial} left
+                  </AppText>
+                </>
+              ) : (
+                <AppText style={{ color: colors.muted }}>
+                  No pack selected
+                </AppText>
+              )}
+              <AppButton
+                label={activePack ? 'Change pack' : 'Choose or buy pack'}
+                icon="cube-outline"
+                href="/packs"
+              />
+            </View>
+          </View>
+
+          <Panel title="Modes" icon="sparkles-outline">
+            <View style={styles.modeStatus}>
+              <Ionicons
+                name="flash-outline"
+                size={20}
+                color={isTurboActive ? colors.danger : colors.muted}
+              />
+              <AppText
+                style={{
+                  color: isTurboActive ? colors.danger : colors.muted,
+                  fontWeight: isTurboActive ? '700' : '400',
+                }}
+              >
+                {isTurboActive && summary.data.activeTurbo
+                  ? `TURBO active until ${new Date(
+                      summary.data.activeTurbo.cooldownEndsAt,
+                    ).toLocaleTimeString(undefined, {
+                      timeZone: summary.data.timezone,
+                    })}`
+                  : 'Turbo: Normal'}
+              </AppText>
+            </View>
+            <View style={styles.modeStatus}>
+              <Ionicons name="cafe-outline" size={20} color={colors.primary} />
+              <AppText style={{ color: colors.muted }}>
+                {getCoffeeModeLabel(summary.data.coffeeTimer, now)}
+              </AppText>
+            </View>
+            <AppButton
+              label="Open Coffee Mode"
+              icon="cafe-outline"
+              href="../coffee"
+            />
           </Panel>
         </>
       ) : null}
 
-      <Panel title="Recent smoke history">
+      <Panel title="Recent smoke history" icon="time-outline">
         {history.isPending ? (
           <LoadingState label="Loading smoke history" />
         ) : history.isError ? (
@@ -539,9 +585,11 @@ function HistoryList({
 
 function Panel({
   children,
+  icon,
   title,
 }: {
   children: React.ReactNode;
+  icon?: React.ComponentProps<typeof Ionicons>['name'];
   title: string;
 }) {
   const colors = useAppColors();
@@ -553,7 +601,12 @@ function Panel({
         { backgroundColor: colors.surface, borderColor: colors.border },
       ]}
     >
-      <AppText variant="heading">{title}</AppText>
+      <View style={styles.panelHeading}>
+        {icon ? (
+          <Ionicons name={icon} size={22} color={colors.primary} />
+        ) : null}
+        <AppText variant="heading">{title}</AppText>
+      </View>
       {children}
     </View>
   );
@@ -632,6 +685,35 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
   },
   historyList: {
+    gap: spacing.sm,
+  },
+  panelHeading: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: spacing.sm,
+  },
+  modeStatus: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: spacing.sm,
+  },
+  overviewGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.md,
+  },
+  overviewCard: {
+    borderRadius: 16,
+    borderWidth: 1,
+    flexBasis: '45%',
+    flexGrow: 1,
+    gap: spacing.xs,
+    minWidth: 150,
+    padding: spacing.md,
+  },
+  overviewHeading: {
+    alignItems: 'center',
+    flexDirection: 'row',
     gap: spacing.sm,
   },
   historyItem: {

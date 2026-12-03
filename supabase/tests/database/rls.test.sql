@@ -1,7 +1,7 @@
 begin;
 
 create extension if not exists pgtap with schema extensions;
-select extensions.plan(69);
+select extensions.plan(67);
 
 insert into auth.users (
   id,
@@ -121,7 +121,14 @@ insert into public.turbo_events (user_id, cooldown_ends_at, cigarette_count)
 values ('10000000-0000-4000-8000-000000000001', now() + interval '45 minutes', 3);
 
 select extensions.is(
-  (select count(*)::integer from public.profiles),
+  (
+    select count(*)::integer
+    from public.profiles
+    where id in (
+      '10000000-0000-4000-8000-000000000001',
+      '20000000-0000-4000-8000-000000000002'
+    )
+  ),
   2,
   'new auth users receive profiles'
 );
@@ -130,7 +137,11 @@ select extensions.is(
   (
     select count(*)::integer
     from public.profiles
-    where timezone = 'Africa/Tunis'
+    where id in (
+      '10000000-0000-4000-8000-000000000001',
+      '20000000-0000-4000-8000-000000000002'
+    )
+      and timezone = 'Africa/Tunis'
       and not is_admin
   ),
   2,
@@ -282,51 +293,14 @@ select extensions.ok(
 
 select set_config('request.jwt.claim.sub', '10000000-0000-4000-8000-000000000001', true);
 
-select extensions.ok(
-  public.add_wallet_topup(
+select extensions.throws_ok(
+  $$select public.add_wallet_topup(
     'a2000000-0000-4000-8000-000000000001',
     2.50
-  ) ->> 'duplicate' = 'false'
-  and public.add_wallet_topup(
-    'a2000000-0000-4000-8000-000000000001',
-    2.50
-  ) ->> 'duplicate' = 'true'
-  and (
-    select balance = 17.5
-    from public.wallet_balances
-    where user_id = '10000000-0000-4000-8000-000000000001'
-  ),
-  'wallet top-ups credit the balance once and support safe retries'
-);
-
-select extensions.throws_ok(
-  $$select public.add_wallet_topup(
-    'a2000000-0000-4000-8000-000000000001',
-    3
   )$$,
-  'P0001',
-  'Request ID was already used for a different top-up',
-  'top-up request IDs cannot be reused with changed amounts'
-);
-
-select extensions.throws_ok(
-  $$select public.add_wallet_topup(
-    'a2000000-0000-4000-8000-000000000002',
-    1.001
-  )$$,
-  'P0001',
-  'Request ID and a positive amount with at most two decimals are required',
-  'top-ups reject values with more than two decimal places'
-);
-
-select extensions.throws_ok(
-  $$select public.add_wallet_topup(
-    'a2000000-0000-4000-8000-000000000011',
-    0
-  )$$,
-  'P0001',
-  'Request ID and a positive amount with at most two decimals are required',
-  'top-ups reject zero amounts'
+  '42501',
+  null,
+  'authenticated users cannot add wallet top-ups'
 );
 
 select extensions.ok(
@@ -347,11 +321,11 @@ select extensions.ok(
       and request_id = 'a2000000-0000-4000-8000-000000000003'
   )
   and (
-    select balance = 5
+    select balance = 15
     from public.wallet_balances
     where user_id = '10000000-0000-4000-8000-000000000001'
   ),
-  'pack purchases create inventory and debit the wallet exactly once'
+  'pack purchases save the amount and do not require or debit a wallet'
 );
 
 select extensions.ok(
@@ -436,15 +410,18 @@ select extensions.is(
   'finishing the selected pack clears the active pack'
 );
 
-select extensions.throws_ok(
-  $$select public.buy_pack(
+select extensions.ok(
+  public.buy_pack(
     'a2000000-0000-4000-8000-000000000005',
     '30000000-0000-4000-8000-000000000003',
     6
-  )$$,
-  'P0001',
-  'Insufficient wallet balance',
-  'purchases above the available balance are rejected'
+  ) -> 'pack' ->> 'cigarettes_initial' = '20'
+  and (
+    select balance = 15
+    from public.wallet_balances
+    where user_id = '10000000-0000-4000-8000-000000000001'
+  ),
+  'a purchase can be recorded without a wallet top-up'
 );
 
 select extensions.is(
@@ -455,8 +432,8 @@ select extensions.is(
       where user_id = '10000000-0000-4000-8000-000000000001'
         and entry_type = 'purchase')
   ),
-  '[3, 3, 3]'::jsonb,
-  'an insufficient purchase creates no pack, purchase, or debit'
+  '[4, 4, 1]'::jsonb,
+  'direct purchases create one pack and purchase without a wallet debit'
 );
 
 select extensions.is(
@@ -588,6 +565,15 @@ select extensions.is(
       and is_active),
   1,
   'admins can update brands'
+);
+
+select extensions.throws_ok(
+  $$update public.brands
+    set cigarettes_per_pack = 25
+    where id = '30000000-0000-4000-8000-000000000003'$$,
+  '23514',
+  null,
+  'brand pack sizes are fixed to 20 cigarettes'
 );
 
 select extensions.is(

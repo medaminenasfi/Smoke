@@ -21,13 +21,6 @@ export type PackOverview = {
     status: string;
   }[];
   activePackId: string | null;
-  balance: number;
-  walletEntries: {
-    id: string;
-    amount: number;
-    created_at: string;
-    entry_type: string;
-  }[];
 };
 
 export type PackItem = PackOverview['packs'][number];
@@ -36,42 +29,27 @@ export async function getPackOverview(
   client: PackClient,
   userId: string,
 ): Promise<PackOverview> {
-  const [packsResult, profileResult, balanceResult, entriesResult] =
-    await Promise.all([
-      client
-        .from('packs')
-        .select(
-          'id, brand_id, cigarettes_initial, cigarettes_remaining, created_at, custom_brand_name, finished_at, price_paid, purchase_date, status, brands(name)',
-        )
-        .eq('user_id', userId)
-        .order('created_at', { ascending: false }),
-      client
-        .from('profiles')
-        .select('active_pack_id')
-        .eq('id', userId)
-        .single(),
-      client
-        .from('wallet_balances')
-        .select('balance')
-        .eq('user_id', userId)
-        .maybeSingle(),
-      client
-        .from('wallet_entries')
-        .select('id, amount, created_at, entry_type')
-        .eq('user_id', userId)
-        .order('created_at', { ascending: false }),
-    ]);
+  const [packsResult, profileResult] = await Promise.all([
+    client
+      .from('packs')
+      .select(
+        'id, brand_id, cigarettes_initial, cigarettes_remaining, created_at, custom_brand_name, finished_at, price_paid, purchase_date, status, brands(name)',
+      )
+      .eq('user_id', userId)
+      .order('created_at', { ascending: false }),
+    client
+      .from('profiles')
+      .select('active_pack_id')
+      .eq('id', userId)
+      .single(),
+  ]);
 
-  const queryError =
-    packsResult.error ??
-    profileResult.error ??
-    balanceResult.error ??
-    entriesResult.error;
+  const queryError = packsResult.error ?? profileResult.error;
   if (queryError) {
     throw new Error(getPackOperationMessage(queryError, 'load packs'));
   }
-  if (!packsResult.data || !profileResult.data || !entriesResult.data) {
-    throw new Error('Could not load your packs and wallet. Please try again.');
+  if (!packsResult.data || !profileResult.data) {
+    throw new Error('Could not load your packs. Please try again.');
   }
 
   return {
@@ -89,24 +67,7 @@ export async function getPackOverview(
       status: pack.status,
     })),
     activePackId: profileResult.data.active_pack_id,
-    balance: balanceResult.data?.balance ?? 0,
-    walletEntries: entriesResult.data,
   };
-}
-
-export async function addWalletTopup(
-  client: PackClient,
-  requestId: string,
-  amount: number,
-): Promise<void> {
-  const { error } = await client.rpc('add_wallet_topup', {
-    p_request_id: requestId,
-    p_amount: amount,
-  });
-
-  if (error) {
-    throw new Error(getPackOperationMessage(error, 'add wallet top-up'));
-  }
 }
 
 export async function buyPack(

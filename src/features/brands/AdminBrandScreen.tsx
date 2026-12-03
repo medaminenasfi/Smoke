@@ -15,6 +15,7 @@ import { useAppColors } from '@/styles/useAppColors';
 import { BrandCard } from './BrandCard';
 import type { Brand } from './brand-service';
 import {
+  CIGARETTES_PER_PACK,
   getBrandOperationMessage,
   validateBrandForm,
   type BrandFieldErrors,
@@ -30,7 +31,6 @@ type FormMode = { kind: 'create' } | { kind: 'edit'; brand: Brand } | null;
 
 const emptyFields: BrandFormFields = {
   name: '',
-  cigarettesPerPack: '20',
   referencePrice: '',
 };
 
@@ -66,7 +66,6 @@ export function AdminBrandScreen() {
   const openEditForm = (brand: Brand) => {
     setFields({
       name: brand.name,
-      cigarettesPerPack: String(brand.cigarettes_per_pack),
       referencePrice:
         brand.reference_price === null ? '' : String(brand.reference_price),
     });
@@ -170,22 +169,9 @@ export function AdminBrandScreen() {
             }}
             value={fields.name}
           />
-          <BrandField
-            error={fieldErrors.cigarettesPerPack}
-            keyboardType="number-pad"
-            label="Cigarettes per pack"
-            onChange={(cigarettesPerPack) => {
-              setFields((previous) => ({
-                ...previous,
-                cigarettesPerPack,
-              }));
-              setFieldErrors((previous) => ({
-                ...previous,
-                cigarettesPerPack: undefined,
-              }));
-            }}
-            value={fields.cigarettesPerPack}
-          />
+          <AppText style={{ color: colors.muted }}>
+            Every pack contains {CIGARETTES_PER_PACK} cigarettes.
+          </AppText>
           <BrandField
             error={fieldErrors.referencePrice}
             keyboardType="decimal-pad"

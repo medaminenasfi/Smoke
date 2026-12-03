@@ -4,11 +4,10 @@ import {
 } from '@/features/brands/brand-validation';
 
 describe('shared brand validation', () => {
-  it('trims names and accepts valid pack and optional price values', () => {
+  it('trims names and applies the fixed pack size', () => {
     expect(
       validateBrandForm({
         name: '  Example brand  ',
-        cigarettesPerPack: '20',
         referencePrice: '12.50',
       }),
     ).toEqual({
@@ -23,7 +22,6 @@ describe('shared brand validation', () => {
     expect(
       validateBrandForm({
         name: 'Example brand',
-        cigarettesPerPack: '20',
         referencePrice: '',
       }),
     ).toEqual({
@@ -36,10 +34,9 @@ describe('shared brand validation', () => {
     });
   });
 
-  it('rejects empty or oversized names and invalid pack sizes', () => {
+  it('rejects empty or oversized names', () => {
     const result = validateBrandForm({
       name: ' '.repeat(2),
-      cigarettesPerPack: '20.5',
       referencePrice: '',
     });
 
@@ -47,14 +44,12 @@ describe('shared brand validation', () => {
     if (!result.ok) {
       expect(result.errors).toEqual({
         name: 'Enter a brand name between 1 and 80 characters.',
-        cigarettesPerPack: 'Enter a positive whole-number pack size.',
       });
     }
 
     expect(
       validateBrandForm({
         name: 'a'.repeat(81),
-        cigarettesPerPack: '0',
         referencePrice: '',
       }).ok,
     ).toBe(false);
@@ -64,7 +59,6 @@ describe('shared brand validation', () => {
     for (const referencePrice of ['-1', '1.999', '100000000']) {
       const result = validateBrandForm({
         name: 'Example brand',
-        cigarettesPerPack: '20',
         referencePrice,
       });
       expect(result.ok).toBe(false);
@@ -76,7 +70,6 @@ describe('shared brand validation', () => {
     expect(
       validateBrandForm({
         name: 'Example brand',
-        cigarettesPerPack: '20',
         referencePrice: '0.00',
       }).ok,
     ).toBe(true);

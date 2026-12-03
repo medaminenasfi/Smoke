@@ -7,7 +7,6 @@ function createStatistics(): StatisticsSummary {
   return {
     timezone: 'Africa/Tunis',
     asOfDate: '2026-12-01',
-    walletBalance: 15,
     periods: {
       today: {
         cigarettes: 2,

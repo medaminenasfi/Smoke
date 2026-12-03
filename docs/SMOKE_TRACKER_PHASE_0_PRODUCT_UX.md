@@ -12,10 +12,10 @@ This document records the Phase 0 product decisions, user journeys, screen layou
 | Accessibility/responsive rules | Approved | Baseline requirements are defined |
 | Acceptance examples | Approved | Boundary and error cases are listed |
 | Client platform | **Confirmed: Expo** | Use Expo React Native for the MVP |
-| Insufficient wallet policy | **Confirmed: block purchase** | User must add a self-recorded top-up before buying |
+| Pack purchase flow | **Updated** | Buy directly; record the amount paid on the purchase without a separate wallet/top-up |
 | Week start | **Confirmed: Monday (ISO)** | Weekly reporting uses Monday as first day |
 
-The owner approved the Phase 0 baseline and confirmed the three blocking product choices. Phase 0 is complete; application implementation begins in Phase 1.
+The owner approved the Phase 0 baseline and confirmed the product choices. Phase 0 is complete; the app has progressed through its implementation phases.
 
 ## 2. Product Goal and MVP Scope
 
@@ -26,7 +26,7 @@ Help a person honestly record cigarette use, understand patterns and spending, a
 ### MVP users
 
 1. **Regular user**
-   - Owns private smoke logs, packs, purchases, wallet entries, settings, and timers.
+   - Owns private smoke logs, packs, purchases, settings, and timers.
    - Can read active shared brands.
    - Can log from a personal pack or record a cigarette from a friend, optionally noting a shared brand.
 2. **Administrator**
@@ -41,7 +41,7 @@ Help a person honestly record cigarette use, understand patterns and spending, a
 - Dashboard with today's count, last-smoke elapsed time, current source/pack, and mode.
 - One-confirmation smoke logging from a personal pack or from a friend, with an optional brand.
 - Personal pack inventory, purchase, and finished-pack handling.
-- Self-recorded wallet top-ups, balance, and purchase debits; purchases are blocked when the balance is insufficient.
+- Direct pack purchases with the amount paid recorded on each purchase; no separate wallet or top-up step.
 - Today/week/month/all-time cigarette and spending summaries.
 - Coffee Mode by elapsed time or number of cigarettes, with pause/resume/reset/stop.
 - Turbo settings, rolling-window detection, cooldown status, and non-blocking warning.
@@ -52,7 +52,7 @@ Help a person honestly record cigarette use, understand patterns and spending, a
 ### Deferred until after MVP
 
 - Google sign-in.
-- Payments or verified cash deposits; a wallet top-up is a self-recorded amount, not a financial transaction.
+- Payments or verified cash deposits; the app only records the amount the user says they paid.
 - Offline smoke-log queue and synchronization.
 - Social accounts, shared user data, and multi-admin workflows.
 - Account export, unless required by the launch/privacy policy.
@@ -72,8 +72,8 @@ Help a person honestly record cigarette use, understand patterns and spending, a
 9. **Coffee pause:** time rules preserve remaining seconds. Count rules preserve count already accumulated before pausing and exclude events during the pause.
 10. **Time zone:** save event timestamps in UTC; use the user's validated IANA time zone for calendar-day/week/month summaries. Default proposed zone: `Africa/Tunis`.
 11. **Week start:** Monday (ISO week).
-12. **Spending:** use actual purchase prices, not current catalog reference prices. Top-ups are wallet credits, not spending.
-13. **Wallet purchase rule:** sufficient balance is required. New users top up before their first purchase; negative balances are not allowed.
+12. **Spending:** use actual purchase prices recorded during pack purchase, not current catalog reference prices.
+13. **Pack size:** every pack contains exactly 20 cigarettes.
 14. **Data confirmation:** do not display a failed server write as successful. Offline state must be explicit.
 15. **Admin archive:** archiving a brand prevents new selection but preserves referenced history.
 16. **Privacy:** administrator status is not self-assignable and does not grant private user-data access.
@@ -95,16 +95,16 @@ Help a person honestly record cigarette use, understand patterns and spending, a
 ### 4.2 First-use dashboard and first pack
 
 1. A newly authenticated user sees the empty dashboard.
-2. The screen presents two clear next actions: **Add money** and **Buy a pack**, plus **Log from a brand** if the user wants to track without pack inventory.
-3. If wallet balance is insufficient under the selected policy, the purchase form explains the required top-up before the user enters or confirms purchase.
-4. A successful purchase creates one pack, one purchase, and one wallet debit atomically.
+2. The screen presents **Buy a pack**, plus **I smoked** if the user wants to track before buying.
+3. The user chooses a brand and enters the amount paid in the purchase form; there is no separate wallet step.
+4. A successful purchase creates one 20-cigarette pack and one purchase record atomically.
 5. The user can set the new pack as the active smoke source.
 
 ### 4.3 Log a cigarette
 
 1. On the dashboard, tap **I smoked**.
 2. Choose **My pack** and select an active pack, or choose **From a friend**. A friend log may optionally include a known brand.
-3. Review the source and confirm. Explain that only a personal-pack log deducts inventory; a friend log changes neither pack inventory nor wallet balance.
+3. Review the source and confirm. Explain that only a personal-pack log deducts inventory; a friend log changes neither pack inventory nor purchase spending.
 4. Disable the submit action while pending; use the same request ID for a retry.
 5. On success, update today's count, time-since-last, pack remaining when applicable, and any timer/Turbo state from the server response.
 6. If the selected pack reaches zero, mark it finished and offer **Buy a pack**, **Choose another pack**, and **Done**.
@@ -115,21 +115,20 @@ Help a person honestly record cigarette use, understand patterns and spending, a
 1. In the **I smoked** source picker, choose **From a friend**.
 2. Choose **Brand unknown** or an active shared brand; brand selection is optional.
 3. Confirm and log with `source_type = friend`, `pack_id = null`, and the optional `brand_id`.
-4. Do not decrement inventory, create a pack, or change the wallet.
+4. Do not decrement inventory or create a pack.
 5. If the brand list is unavailable, the user can still log the friend source without a brand.
 
-### 4.5 Buy pack and wallet
+### 4.5 Buy a pack
 
 1. Open **Packs** and tap **Buy pack**.
 2. Select an active shared brand and show its configured pack size.
-3. Enter actual price paid.
-4. Show current wallet balance and resulting balance before confirmation.
-5. If balance is insufficient, block confirmation under the recommended policy, show the shortfall, and offer **Add money**.
-6. Confirm purchase; make one idempotent server request.
-7. On success, show the new pack and updated balance.
-8. If the operation fails, do not show a purchase or debit as completed; allow a safe retry.
+3. Enter the actual price paid (required by the current form).
+4. The price is stored on the purchase and used for spending statistics; it does not affect a balance.
+5. Confirm purchase; make one idempotent server request.
+6. On success, show the new pack with 20 cigarettes and its recorded price.
+7. If the operation fails, do not show a purchase as completed; allow a safe retry.
 
-**Wallet scope:** user-entered top-ups are self-recorded budget credits. No real money is charged or verified.
+**Money scope:** Smoke Tracker does not charge, transfer, or verify money. The amount is a personal spending record attached to the pack purchase.
 
 ### 4.6 Statistics
 
@@ -234,13 +233,11 @@ The form must require exactly one source category: one personal pack or a friend
 | Finished                         |
 | Brand C       0 / 20              |
 |                                  |
-| Wallet balance: [amount]         |
-| [Add money]                      |
 | [Home] [Packs] [Stats] [Settings]|
 +----------------------------------+
 ```
 
-Purchase form fields: brand, configured pack size (read-only in MVP), actual amount paid, current balance, resulting balance, and explicit confirmation. Show validation, insufficient balance, and server failure without losing typed values.
+Purchase form fields: brand, 20-cigarette pack size (read-only), amount paid, and explicit confirmation. Show validation and server failure without losing typed values.
 
 ### 5.4 Statistics
 
@@ -258,11 +255,11 @@ Purchase form fields: brand, configured pack size (read-only in MVP), actual amo
 | Busiest hours                    |
 | [accessible chart/table]         |
 |                                  |
-| Wallet balance: 7.50             |
+| Estimated cost/cigarette: ...    |
 +----------------------------------+
 ```
 
-Keep cigarette count, purchase spending, and remaining wallet balance as distinct metrics.
+Keep cigarette count and recorded purchase spending as distinct metrics. Label cost-per-cigarette figures as estimates.
 
 ### 5.5 Coffee Mode
 
@@ -390,19 +387,17 @@ An event exactly 60 minutes old is outside the window when the query uses `smoke
 - **Week start:** Monday (ISO), confirmed by the owner.
 - For daylight-saving zones, a local calendar day may be 23 or 25 hours; group by local date, not fixed 24-hour windows.
 
-### Wallet and purchases
+### Pack purchases
 
-Under the recommended block-on-insufficient-balance policy:
+Direct purchase behavior:
 
-| Starting wallet | Purchase | Expected balance | Expected records |
-|---:|---:|---:|---|
-| 0.00 | Top up 20.00 | 20.00 | One top-up credit |
-| 20.00 | Buy for 7.50 | 12.50 | One purchase, one pack, one debit |
-| 5.00 | Buy for 7.50 | 5.00 | Rejected; no purchase, pack, or debit |
-| 20.00 | Retry same purchase request ID | 12.50 | Same purchase returned; no second pack/debit |
-| 20.00 | Two concurrent purchases of 15.00 | One succeeds; one rejected | Balance never negative |
+| Action | Expected result |
+|---|---|
+| Buy a pack and record 7.50 paid | One purchase and one 20-cigarette pack; spending records 7.50 |
+| Retry same purchase request ID | Same purchase returned; no duplicate purchase or pack |
+| Enter an invalid amount | Purchase form shows validation; no pack is created |
 
-Top-ups are self-entered and do not count as spending. The first purchase requires an initial top-up unless the owner chooses a different policy.
+The recorded price is for spending statistics only; it is not a wallet credit/debit or payment.
 
 ### Coffee Mode
 
@@ -430,7 +425,7 @@ Top-ups are self-entered and do not count as spending. The first purchase requir
 The owner selected:
 
 - **Platform:** Expo React Native, with Expo local notifications for timer alerts.
-- **Insufficient wallet:** block pack purchase until the self-recorded wallet has enough balance.
+- **Pack purchase:** no wallet or separate top-up is required; record the amount paid on the purchase for spending statistics.
 - **Week start:** Monday (ISO week).
 
 Other suggested defaults for the MVP, unless the owner objects:
@@ -448,10 +443,10 @@ Other suggested defaults for the MVP, unless the owner objects:
 
 - [x] Owner accepts MVP scope and deferred features.
 - [x] Owner selects Expo.
-- [x] Owner confirms insufficient-wallet behavior: require top-up before purchase.
+- [x] Pack purchases do not require a separate wallet/top-up; each pack has 20 cigarettes.
 - [x] Owner confirms Monday as the week-start day.
 - [x] Owner accepts the user journey: personal pack or friend source, with an optional friend brand.
-- [x] Owner accepts the pack, wallet, and timer behavior.
+- [x] Owner accepts the pack purchase and timer behavior.
 - [x] Owner accepts neutral Turbo messaging and Expo notification behavior.
 - [x] UX wireframes and acceptance examples are drafted and ready for owner review before Phase 1.
 

@@ -21,16 +21,7 @@ describe('parseMoneyAmount', () => {
   );
 });
 
-it('explains an insufficient wallet balance without hiding other errors', () => {
-  expect(
-    getPackOperationMessage(
-      Object.assign(new Error('Insufficient wallet balance'), {
-        code: 'P0001',
-      }),
-      'buy pack',
-    ),
-  ).toBe('Your wallet balance is too low for this purchase.');
-
+it('shows a clear fallback when a purchase fails', () => {
   expect(getPackOperationMessage(new Error('unexpected'), 'buy pack')).toBe(
     'Could not buy pack. Please try again.',
   );

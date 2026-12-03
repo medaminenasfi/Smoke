@@ -9,7 +9,6 @@ export type StatisticsPeriod = 'today' | 'week' | 'month' | 'allTime';
 export type StatisticsSummary = {
   timezone: string;
   asOfDate: string;
-  walletBalance: number;
   periods: Record<
     StatisticsPeriod,
     {
@@ -86,7 +85,6 @@ export function parseStatistics(value: Json): StatisticsSummary {
   return {
     timezone: asString(root.timezone, 'time zone'),
     asOfDate: asDate(root.asOfDate, 'report date'),
-    walletBalance: asNonnegativeNumber(root.walletBalance, 'wallet balance'),
     periods: parsedPeriods,
     dailyTrend,
     monthlyTrend,

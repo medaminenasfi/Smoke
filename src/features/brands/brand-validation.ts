@@ -1,6 +1,7 @@
+export const CIGARETTES_PER_PACK = 20;
+
 export type BrandFormFields = {
   name: string;
-  cigarettesPerPack: string;
   referencePrice: string;
 };
 
@@ -24,17 +25,6 @@ export function validateBrandForm(
 
   if (nameLength < 1 || nameLength > 80) {
     errors.name = 'Enter a brand name between 1 and 80 characters.';
-  }
-
-  const packSizeText = fields.cigarettesPerPack.trim();
-  const packSize = Number(packSizeText);
-  if (
-    !/^\d+$/.test(packSizeText) ||
-    !Number.isSafeInteger(packSize) ||
-    packSize < 1 ||
-    packSize > 2_147_483_647
-  ) {
-    errors.cigarettesPerPack = 'Enter a positive whole-number pack size.';
   }
 
   const priceText = fields.referencePrice.trim();
@@ -62,7 +52,7 @@ export function validateBrandForm(
     ok: true,
     value: {
       name,
-      cigarettes_per_pack: packSize,
+      cigarettes_per_pack: CIGARETTES_PER_PACK,
       reference_price: referencePrice,
     },
   };

@@ -31,9 +31,9 @@ These are public client settings, not secrets. Never put a Supabase service-role
 
 ## What each page does
 
-- **Home (house icon):** Tap **I smoked**, choose **My pack** or **From a friend**, optionally choose the friend's brand, then review and confirm. A personal-pack log removes one cigarette from that pack; a friend log changes neither pack stock nor wallet. Home also shows today's count, recent history, the selected pack, and current Coffee/Turbo status. Turbo settings and warnings are a later-phase feature; Home currently displays the status.
-- **Packs (box icon):** Record a budget top-up, buy a pack using an active shared brand, select which pack Home should use, and review active/finished packs and wallet entries. Top-ups are tracking entries only; they do not move real money.
-- **Stats (chart icon):** Switch between Today, This week, This month, and All time to review logs, saved purchase spending, wallet balance, averages, and charts. Estimated costs are labeled as estimates.
+- **Home (house icon):** Tap **I smoked**, choose **My pack** or **From a friend**, optionally choose the friend's brand, then review and confirm. A personal-pack log removes one cigarette from that pack; a friend log changes neither pack stock nor spending. Home also shows today's count, remaining cigarettes in the current pack, recent history, and Coffee/Turbo status, with icons and labels.
+- **Packs (box icon):** Choose a brand, enter the amount you actually paid, and tap **Buy pack**. Every new pack contains 20 cigarettes. No separate top-up or wallet balance is required. Select which pack Home should use and review active/finished packs.
+- **Stats (chart icon):** Switch between Today, This week, This month, and All time to review logs, actual pack-purchase spending, averages, and charts. Estimated costs are labeled as estimates.
 - **Settings (gear icon):** Open **Browse shared brands**, **Coffee Mode**, admin-only **Manage shared brands**, or **Log out**.
 - **Shared brands:** Search the active catalog. If a friend gave you a cigarette, you can optionally record its brand here; it is recorded as a friend log.
 - **Coffee Mode:** Start a time or cigarette-count goal, then pause, resume, reset, or stop it. Device alerts depend on platform permissions; web preview does not provide background alerts.
@@ -67,7 +67,7 @@ npm run build
 
 `npm test` runs the Jest suite and PostgreSQL-compatible migration/RLS checks. `npx supabase test db` runs the pgTAP assertions against local Supabase. `npx supabase migration up` applies only pending migrations and preserves local data. `npx supabase db reset` rebuilds the local database and deletes its data; use it only when that loss is acceptable.
 
-The current Jest and PGlite counts, pgTAP result, and remaining validation are recorded in the development roadmap. The local Supabase database has the Phase 5–8 and friend-logging migrations applied. The local pgTAP suite has 69 assertions; the latest recorded run passed 64 and failed 5. No feature migrations have been deployed to hosted Dev or Prod. A separate local concurrency check confirmed two simultaneous $7 purchases against a $10 balance yielded one purchase, one pack, and a $3 balance; its temporary fixtures were deleted.
+The current Jest and PGlite counts, pgTAP result, and remaining validation are recorded in the development roadmap. The local Supabase database has the Phase 5–8, friend-logging, and direct-purchase migrations applied. Old wallet records are preserved, but the app no longer uses wallet top-ups or balances. No feature migrations have been deployed to hosted Dev or Prod.
 
 The local stack does not require a Supabase account. Local Auth confirmation emails are captured at `http://127.0.0.1:54324` rather than sent. To connect the app to local Supabase, use `http://127.0.0.1:54321` and the local publishable/anon key printed by the CLI in `.env`. Never use the local or hosted secret/service-role key in the app.
 
@@ -101,7 +101,7 @@ Use only a test account in local or Dev. Hosted Dev redirects must allow `http:/
 | 2 — Database | Local schema/RLS and feature migrations are present; PGlite checks pass. | Fix the 5 failing local pgTAP assertions; verify hosted Auth settings and run the remote suite on Dev after feature migrations are deployed. |
 | 3 — Authentication | Signup, login, reset, logout, and protected routes are implemented. | Complete local email confirmation, reset, reload/session restore, logout, and account-switch tests; protected-route/session automated coverage is incomplete. |
 | 4 — Brands/admin | Catalog and admin screens and role checks are implemented. | Complete signed-in admin/non-admin acceptance; hosted feature migration is not deployed. |
-| 5 — Packs/wallet | Pack purchase, selection, and self-recorded wallet ledger are implemented. | Complete interactive top-up, purchase, insufficient-balance, and pack-finish tests; related pgTAP assertions currently fail. |
+| 5 — Packs/purchases | Pack purchase, direct amount recording, and pack selection are implemented; each new pack is fixed at 20 cigarettes. | Complete interactive purchase, Stats-spending, and pack-finish checks; inspect the direct-purchase pgTAP results. |
 | 6 — Smoke logging | Home logging from a pack or friend is implemented and covered by automated checks. | Complete signed-in UI acceptance for inventory changes, friend logs, history, and retries. |
 | 7 — Statistics | Period summaries, charts, and profile-time-zone grouping are implemented. | Complete interactive Stats/time-zone acceptance; related pgTAP assertions currently fail. |
 | 8 — Coffee Mode | Timer flow and local migration are implemented; automated checks cover timer state transitions. | Test reload, permissions, notifications, and accessibility on physical target devices. |

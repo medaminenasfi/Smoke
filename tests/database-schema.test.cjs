@@ -571,48 +571,15 @@ async function run() {
       [userA],
     );
 
-    const topupRequestId = 'a2000000-0000-4000-8000-000000000001';
-    const topup = await database.query(
-      'select public.add_wallet_topup($1, $2) as result',
-      [topupRequestId, 5.25],
-    );
-    const repeatedTopup = await database.query(
-      'select public.add_wallet_topup($1, $2) as result',
-      [topupRequestId, 5.25],
-    );
-    check(
-      topup.rows[0].result.duplicate === false &&
-        repeatedTopup.rows[0].result.duplicate === true &&
-        repeatedTopup.rows[0].result.balance === 20.25,
-      'wallet top-ups are credited once and safely retryable',
-    );
     await expectDatabaseError(
       database,
       {
         sql: 'select public.add_wallet_topup($1, $2)',
-        params: [topupRequestId, 6],
+        params: ['a2000000-0000-4000-8000-000000000001', 5.25],
       },
-      /Request ID was already used for a different top-up/,
+      /permission denied for function add_wallet_topup/,
     );
-    check(true, 'top-up request IDs cannot be reused with changed amounts');
-    await expectDatabaseError(
-      database,
-      {
-        sql: 'select public.add_wallet_topup($1, $2)',
-        params: ['a2000000-0000-4000-8000-000000000002', 1.001],
-      },
-      /positive amount with at most two decimals/,
-    );
-    check(true, 'top-ups reject amounts with more than two decimal places');
-    await expectDatabaseError(
-      database,
-      {
-        sql: 'select public.add_wallet_topup($1, $2)',
-        params: ['a2000000-0000-4000-8000-000000000008', 0],
-      },
-      /positive amount with at most two decimals/,
-    );
-    check(true, 'top-ups reject zero amounts');
+    check(true, 'authenticated users cannot add wallet top-ups');
 
     const purchaseRequestId = 'a2000000-0000-4000-8000-000000000003';
     const boughtPack = await database.query(
@@ -626,11 +593,10 @@ async function run() {
     check(
       boughtPack.rows[0].result.pack.cigarettes_initial === 20 &&
         boughtPack.rows[0].result.pack.cigarettes_remaining === 20 &&
-        boughtPack.rows[0].result.balance === 7.75 &&
         boughtPack.rows[0].result.active_pack_id ===
           boughtPack.rows[0].result.pack.id &&
         repeatedPurchase.rows[0].result.duplicate === true,
-      'purchase atomically creates a full pack, sets the first active pack, debits once, and retries safely',
+      'purchase atomically creates a 20-cigarette pack, sets the first active pack, and retries safely',
     );
     const laterPurchase = await database.query(
       'select public.buy_pack($1, $2, $3) as result',
@@ -648,14 +614,16 @@ async function run() {
         (select count(*)::integer from public.packs where user_id = $1) as packs,
         (select count(*)::integer from public.purchases where user_id = $1) as purchases,
         (select count(*)::integer from public.wallet_entries
-          where user_id = $1 and entry_type = 'purchase') as debits`,
+          where user_id = $1 and entry_type = 'purchase') as legacy_debits,
+        (select balance from public.wallet_balances where user_id = $1) as legacy_balance`,
       [userA],
     );
     check(
       purchaseCounts.rows[0].packs === 3 &&
         purchaseCounts.rows[0].purchases === 3 &&
-        purchaseCounts.rows[0].debits === 3,
-      'purchase retries do not duplicate packs, purchase rows, or wallet debits',
+        purchaseCounts.rows[0].legacy_debits === 1 &&
+        Number(purchaseCounts.rows[0].legacy_balance) === 15,
+      'purchase retries do not duplicate purchases or change historical wallet rows',
     );
     await expectDatabaseError(
       database,
@@ -712,27 +680,34 @@ async function run() {
       `select set_config('request.jwt.claim.sub', $1, false)`,
       [userB],
     );
-    await expectDatabaseError(
-      database,
-      {
-        sql: 'select public.buy_pack($1, $2, $3)',
-        params: ['a2000000-0000-4000-8000-000000000005', brandA, 51],
-      },
-      /Insufficient wallet balance/,
+    const purchaseWithoutFunds = await database.query(
+      'select public.buy_pack($1, $2, $3) as result',
+      ['a2000000-0000-4000-8000-000000000005', brandA, 51],
     );
-    const noPartialPurchase = await database.query(
+    const directPurchaseRecords = await database.query(
       `select
         (select count(*)::integer from public.packs where user_id = $1) as packs,
         (select count(*)::integer from public.purchases where user_id = $1) as purchases,
         (select count(*)::integer from public.wallet_entries
-          where user_id = $1 and entry_type = 'purchase') as debits`,
+          where user_id = $1 and entry_type = 'purchase') as legacy_debits,
+        (select balance from public.wallet_balances where user_id = $1) as legacy_balance`,
       [userB],
     );
     check(
-      noPartialPurchase.rows[0].packs === 1 &&
-        noPartialPurchase.rows[0].purchases === 0 &&
-        noPartialPurchase.rows[0].debits === 0,
-      'insufficient funds leave packs, purchases, and wallet entries unchanged',
+      purchaseWithoutFunds.rows[0].result.pack.cigarettes_initial === 20 &&
+        purchaseWithoutFunds.rows[0].result.purchase.amount === 51 &&
+        directPurchaseRecords.rows[0].packs === 2 &&
+        directPurchaseRecords.rows[0].purchases === 1 &&
+        directPurchaseRecords.rows[0].legacy_debits === 0 &&
+        Number(directPurchaseRecords.rows[0].legacy_balance) === 50,
+      'pack purchases succeed without a wallet and leave historical wallet rows unchanged',
+    );
+    const directPurchaseStatistics = await database.query(
+      'select public.get_statistics() as result',
+    );
+    check(
+      directPurchaseStatistics.rows[0].result.periods.allTime.spending === 51,
+      'statistics count the amount paid for a direct pack purchase',
     );
     await database.exec('reset role');
 
@@ -851,7 +826,7 @@ async function run() {
     check(true, 'admins can create shared brands');
     await database.query(
       `update public.brands
-       set name = 'Admin Edited Brand', cigarettes_per_pack = 25
+       set name = 'Admin Edited Brand'
        where id = $1`,
       [adminBrandId],
     );
@@ -861,9 +836,18 @@ async function run() {
     );
     check(
       editedBrand.rows[0].name === 'Admin Edited Brand' &&
-        editedBrand.rows[0].cigarettes_per_pack === 25,
+        editedBrand.rows[0].cigarettes_per_pack === 20,
       'admins can edit shared brands',
     );
+    await expectDatabaseError(
+      database,
+      {
+        sql: 'update public.brands set cigarettes_per_pack = 25 where id = $1',
+        params: [adminBrandId],
+      },
+      /brands_cigarettes_per_pack_is_twenty/,
+    );
+    check(true, 'brand pack sizes are fixed to 20 cigarettes');
 
     const requestId1 = 'a1000000-0000-4000-8000-000000000001';
     const firstLog = await database.query(
