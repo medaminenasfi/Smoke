@@ -16,6 +16,7 @@ import type { Brand } from '@/features/brands/brand-service';
 import { useBrandList } from '@/features/brands/use-brand-queries';
 import type { PackItem } from '@/features/packs/pack-service';
 import { usePackOverview } from '@/features/packs/use-pack-queries';
+import { PaceTimerCard } from '@/features/smoke/PaceTimerCard';
 import { formatTurboTimeRemaining } from '@/features/turbo/turbo-service';
 import { spacing } from '@/styles/tokens';
 import { useAppColors } from '@/styles/useAppColors';
@@ -36,10 +37,15 @@ type PendingLog = SmokeSource & { requestId: string };
 
 export function DashboardScreen() {
   const { session } = useAuth();
-  return <DashboardContent key={session?.user.id ?? 'signed-out'} />;
+  return (
+    <DashboardContent
+      key={session?.user.id ?? 'signed-out'}
+      userId={session?.user.id ?? null}
+    />
+  );
 }
 
-function DashboardContent() {
+function DashboardContent({ userId }: { userId: string | null }) {
   const colors = useAppColors();
   const summary = useDashboardSummary();
   const overview = usePackOverview();
@@ -499,6 +505,12 @@ function DashboardContent() {
               href="../coffee"
             />
           </Panel>
+          {userId ? (
+            <PaceTimerCard
+              lastSmokedAt={summary.data.lastSmokedAt}
+              userId={userId}
+            />
+          ) : null}
         </>
       ) : null}
 

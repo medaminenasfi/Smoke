@@ -72,6 +72,12 @@ export function getTurboSettingsError(error: unknown): string {
   ) {
     return 'Turbo settings are not enabled on this database yet. Apply the latest Supabase migrations, then retry.';
   }
+  if (
+    (code === '42703' || code === 'PGRST204') &&
+    /turbo_(limit|window_minutes|cooldown_minutes)/i.test(`${message} ${hint}`)
+  ) {
+    return 'Turbo settings are missing from this database. Apply the latest Supabase migrations, then reload the app.';
+  }
   if (status === 0 || /network|fetch/i.test(message)) {
     return 'Could not connect to Smoke Tracker. Check your connection and try again.';
   }

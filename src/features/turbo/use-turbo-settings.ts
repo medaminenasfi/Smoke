@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { useAuth } from '@/features/auth/AuthProvider';
 
-import { saveTurboSettings } from './turbo-service';
+import { getTurboSettingsError, saveTurboSettings } from './turbo-service';
 
 export function useTurboSettings() {
   const { client, session } = useAuth();
@@ -20,8 +20,7 @@ export function useTurboSettings() {
         .select('turbo_limit, turbo_window_minutes, turbo_cooldown_minutes')
         .eq('id', userId)
         .single();
-      if (error)
-        throw new Error('Could not load Turbo settings. Please retry.');
+      if (error) throw new Error(getTurboSettingsError(error));
       return {
         limit: data.turbo_limit,
         windowMinutes: data.turbo_window_minutes,
@@ -35,9 +34,9 @@ export function useTurboSettings() {
       if (!userId) throw new Error('Sign in to save Turbo settings.');
       return saveTurboSettings(client, settings);
     },
-    onSuccess: async (settings) => {
+    onSuccess: (settings) => {
       queryClient.setQueryData(queryKey, settings);
-      await queryClient.invalidateQueries({
+      void queryClient.invalidateQueries({
         queryKey: ['dashboard-summary', userId],
       });
     },

@@ -27,9 +27,48 @@ import {
   type AuthResult,
 } from './auth-service';
 import { getAuthRedirectUrl } from './auth-redirect';
+import {
+  getSessionConnectionMessage,
+  isAuthConnectionFailure,
+} from './session-connection';
 
 type AuthStatus = 'loading' | 'authenticated' | 'unauthenticated' | 'error';
 type ProfileRoleStatus = 'idle' | 'loading' | 'ready' | 'error';
+const SESSION_RESTORE_TIMEOUT_MS = 12_000;
+
+class SessionRestoreTimeoutError extends Error {
+  constructor() {
+    super('Session restore timed out.');
+    this.name = 'SessionRestoreTimeoutError';
+  }
+}
+
+function getSessionRestoreErrorMessage(
+  error: unknown,
+  supabaseUrl: string,
+): string {
+  return error instanceof SessionRestoreTimeoutError ||
+    isAuthConnectionFailure(error)
+    ? getSessionConnectionMessage(supabaseUrl)
+    : getAuthErrorMessage(error, 'restore your session');
+}
+
+function getSessionWithTimeout(
+  client: SupabaseClient<Database>,
+  supabaseUrl: string,
+): ReturnType<typeof client.auth.getSession> {
+  return new Promise((resolve, reject) => {
+    const timeout = setTimeout(
+      () => reject(new SessionRestoreTimeoutError()),
+      SESSION_RESTORE_TIMEOUT_MS,
+    );
+
+    void client.auth
+      .getSession()
+      .then(resolve, reject)
+      .finally(() => clearTimeout(timeout));
+  });
+}
 
 type AuthContextValue = {
   client: SupabaseClient<Database>;
@@ -105,11 +144,14 @@ export function AuthProvider({
     setStatus('loading');
 
     try {
-      const { data, error } = await client.auth.getSession();
+      const { data, error } = await getSessionWithTimeout(
+        client,
+        config.supabaseUrl,
+      );
       if (error) {
         setStatus('error');
         setInitializationError(
-          getAuthErrorMessage(error, 'restore your session'),
+          getSessionRestoreErrorMessage(error, config.supabaseUrl),
         );
         return;
       }
@@ -118,10 +160,10 @@ export function AuthProvider({
     } catch (error) {
       setStatus('error');
       setInitializationError(
-        getAuthErrorMessage(error, 'restore your session'),
+        getSessionRestoreErrorMessage(error, config.supabaseUrl),
       );
     }
-  }, [applySession, client]);
+  }, [applySession, client, config.supabaseUrl]);
 
   useEffect(() => {
     let isMounted = true;
@@ -133,8 +175,7 @@ export function AuthProvider({
       applySession(nextSession);
     });
 
-    void client.auth
-      .getSession()
+    void getSessionWithTimeout(client, config.supabaseUrl)
       .then(({ data, error }) => {
         if (!isMounted || authEventReceived) {
           return;
@@ -143,7 +184,7 @@ export function AuthProvider({
         if (error) {
           setStatus('error');
           setInitializationError(
-            getAuthErrorMessage(error, 'restore your session'),
+            getSessionRestoreErrorMessage(error, config.supabaseUrl),
           );
           return;
         }
@@ -154,7 +195,7 @@ export function AuthProvider({
         if (isMounted && !authEventReceived) {
           setStatus('error');
           setInitializationError(
-            getAuthErrorMessage(error, 'restore your session'),
+            getSessionRestoreErrorMessage(error, config.supabaseUrl),
           );
         }
       });
@@ -163,7 +204,7 @@ export function AuthProvider({
       isMounted = false;
       subscription.unsubscribe();
     };
-  }, [applySession, client]);
+  }, [applySession, client, config.supabaseUrl]);
 
   const fetchProfileRole = useCallback(
     async (userId: string) => {

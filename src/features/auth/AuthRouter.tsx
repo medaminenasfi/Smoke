@@ -1,7 +1,9 @@
 import { Stack, router, useLocalSearchParams, useSegments } from 'expo-router';
 import { useEffect } from 'react';
+import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { AppText } from '@/components/common';
+import { AppText, ErrorState } from '@/components/common';
 import { AuthSubmitButton } from '@/features/auth/AuthFormControls';
 import { useAuth } from '@/features/auth/AuthProvider';
 import {
@@ -80,22 +82,39 @@ export function AuthRouter() {
 
   if (status === 'loading') {
     return (
-      <AppText accessibilityRole="status">Restoring your session…</AppText>
+      <SafeAreaView
+        style={[styles.gate, { backgroundColor: colors.background }]}
+      >
+        <View style={styles.gateContent}>
+          <ActivityIndicator color={colors.primary} size="large" />
+          <AppText accessibilityRole="status" variant="heading">
+            Connecting to Smoke Tracker…
+          </AppText>
+          <AppText style={{ color: colors.muted, textAlign: 'center' }}>
+            Restoring your account session.
+          </AppText>
+        </View>
+      </SafeAreaView>
     );
   }
 
   if (status === 'error') {
     return (
-      <>
-        <AppText accessibilityRole="alert" style={{ color: colors.danger }}>
-          {initializationError}
-        </AppText>
-        <AuthSubmitButton
-          disabled={false}
-          label="Try again"
-          onPress={() => void refreshSession()}
-        />
-      </>
+      <SafeAreaView
+        style={[styles.gate, { backgroundColor: colors.background }]}
+      >
+        <View style={styles.gateContent}>
+          <ErrorState
+            title="Could not connect"
+            message={initializationError ?? 'Check your connection and retry.'}
+          />
+          <AuthSubmitButton
+            disabled={false}
+            label="Try again"
+            onPress={() => void refreshSession()}
+          />
+        </View>
+      </SafeAreaView>
     );
   }
 
@@ -130,3 +149,17 @@ export function AuthRouter() {
     </Stack>
   );
 }
+
+const styles = StyleSheet.create({
+  gate: {
+    flex: 1,
+    justifyContent: 'center',
+    padding: 24,
+  },
+  gateContent: {
+    alignSelf: 'center',
+    gap: 20,
+    maxWidth: 560,
+    width: '100%',
+  },
+});

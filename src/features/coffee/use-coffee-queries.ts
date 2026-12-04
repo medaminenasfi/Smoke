@@ -31,13 +31,13 @@ export function useCoffeeTimerAction() {
 
   return useMutation({
     mutationFn: (input: CoffeeTimerAction) => coffeeTimerAction(client, input),
-    onSettled: async () => {
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ['coffee-timer', userId] }),
-        queryClient.invalidateQueries({
-          queryKey: ['dashboard-summary', userId],
-        }),
-      ]);
+    onSettled: () => {
+      void queryClient.invalidateQueries({
+        queryKey: ['coffee-timer', userId],
+      });
+      void queryClient.invalidateQueries({
+        queryKey: ['dashboard-summary', userId],
+      });
     },
   });
 }

@@ -129,13 +129,13 @@ export function useLogCigarette() {
         }
       }
 
-      return Promise.all([
-        queryClient.invalidateQueries({ queryKey: ['dashboard-summary'] }),
-        queryClient.invalidateQueries({ queryKey: ['smoke-history'] }),
-        queryClient.invalidateQueries({ queryKey: ['pack-overview'] }),
-        queryClient.invalidateQueries({ queryKey: ['statistics'] }),
-        queryClient.invalidateQueries({ queryKey: ['coffee-timer'] }),
-      ]);
+      void queryClient.invalidateQueries({
+        queryKey: ['dashboard-summary'],
+      });
+      void queryClient.invalidateQueries({ queryKey: ['smoke-history'] });
+      void queryClient.invalidateQueries({ queryKey: ['pack-overview'] });
+      void queryClient.invalidateQueries({ queryKey: ['statistics'] });
+      void queryClient.invalidateQueries({ queryKey: ['coffee-timer'] });
     },
   });
 }
