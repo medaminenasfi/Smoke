@@ -130,7 +130,7 @@ The GitHub Actions workflow is configured to repeat the local checks. Its hosted
 
 ### Current progress
 
-The local PostgreSQL endpoint is reachable. The current `npm test` run passes 82 Jest tests and 86 PGlite migration/RLS checks. The local pgTAP suite runs 69 assertions; 64 pass and 5 fail: two expect only the test profiles globally, while three cover statistics, wallet top-ups, and purchases and remain unresolved. The local Coffee and friend-logging migrations are applied; feature migrations have not been applied to hosted Dev or Prod. Separate local concurrency checks confirmed that simultaneous purchases and smoke requests preserve wallet and pack invariants. Local schema lint exits with a pre-existing unused `v_profile` variable warning in `public.add_wallet_topup`; this Phase 5 issue was not changed. Hosted Auth URL/provider settings and a passing remote Dev pgTAP run remain unverified, so P2-01 remains in progress.
+The local PostgreSQL endpoint is reachable. The current `npm test` run passes 90 Jest tests and 86 PGlite migration/RLS checks. The local pgTAP suite runs 69 assertions; 64 pass and 5 fail: two expect only the test profiles globally, while three cover statistics, wallet top-ups, and purchases and remain unresolved. The local Coffee and friend-logging migrations are applied; feature migrations have not been applied to hosted Dev or Prod. Separate local concurrency checks confirmed that simultaneous purchases and smoke requests preserve wallet and pack invariants. Local schema lint exits with a pre-existing unused `v_profile` variable warning in `public.add_wallet_topup`; this Phase 5 issue was not changed. Hosted Auth URL/provider settings and a passing remote Dev pgTAP run remain unverified, so P2-01 remains in progress.
 
 ### Tasks
 
@@ -365,7 +365,7 @@ The Phase 6 and friend-logging migrations are applied only to local Supabase; th
 
 ### Implementation status
 
-The local statistics migration adds an authenticated, `SECURITY INVOKER` RPC that scopes results to `auth.uid()`, groups dates and hours in the profile's validated time zone, and returns day/week/month/all-time cigarette and saved-purchase totals, daily averages, an explicitly estimated purchase cost per cigarette, and bounded chart series. Summary totals use the user/time indexes; daily, monthly, and hourly chart queries constrain timestamps to their local-calendar windows. The Stats screen has accessible period radio controls, spending figures, explanatory estimate/average labels, bounded bar charts with text values, and loading/error/empty states. PGlite covers exact Monday and month boundaries, a spring DST transition, owner isolation, empty history, purchase-only and missing-pack-size cases, and 1,000 smoke logs. The latest `npm test` run passes 82 Jest tests and 86 PGlite checks. The 69-assertion local pgTAP suite has 5 failures tracked under Phase 2, including statistics, wallet, and purchase checks. Hosted deployment and interactive local UI acceptance remain outstanding.
+The local statistics migration adds an authenticated, `SECURITY INVOKER` RPC that scopes results to `auth.uid()`, groups dates and hours in the profile's validated time zone, and returns day/week/month/all-time cigarette and saved-purchase totals, daily averages, an explicitly estimated purchase cost per cigarette, and bounded chart series. Summary totals use the user/time indexes; daily, monthly, and hourly chart queries constrain timestamps to their local-calendar windows. The Stats screen has accessible period radio controls, spending figures, explanatory estimate/average labels, bounded bar charts with text values, and loading/error/empty states. PGlite covers exact Monday and month boundaries, a spring DST transition, owner isolation, empty history, purchase-only and missing-pack-size cases, and 1,000 smoke logs. The latest `npm test` run passes 90 Jest tests and 86 PGlite checks. The 69-assertion local pgTAP suite has 5 failures tracked under Phase 2, including statistics, wallet, and purchase checks. Hosted deployment and interactive local UI acceptance remain outstanding.
 
 ### Tasks
 
@@ -411,7 +411,7 @@ Manual UI acceptance and hosted deployment remain release follow-ups; they are n
 
 The local Phase 8 implementation adds the authenticated `coffee_timer_action` RPC and a protected Coffee Mode screen. Server-side checks enforce ownership, valid transitions, one open timer, positive values, and time/count pause-resume semantics. The screen supports time and cigarette-count goals, named presets, progress, pause/resume/reset/stop, and optional notification permission. Count completion is returned by smoke logging once; time notifications are reconciled on session restore and app foreground, canceled on timer changes and logout, and fall back to an in-app alert while active when native permission is unavailable. Web and device background delivery limitations are described in the UI and README.
 
-The Coffee migration is applied to local Supabase and covered by PGlite; no feature migrations have been deployed to hosted projects. The latest `npm test` run passes 82 Jest tests and 86 PGlite checks. The Expo web export validates bundling only, not interactive acceptance. Local notification delivery, app reload, and accessibility still require manual testing on target devices.
+The Coffee migration is applied to local Supabase and covered by PGlite; no feature migrations have been deployed to hosted projects. The latest `npm test` run passes 90 Jest tests and 86 PGlite checks. The Expo web export validates bundling only, not interactive acceptance. Local notification delivery, app reload, and accessibility still require manual testing on target devices.
 
 ### Tasks
 
@@ -455,7 +455,7 @@ Target-device delivery and interactive UI acceptance remain release follow-ups.
 
 ### Implementation status
 
-Phase 9 is implemented locally. Smoke logging evaluates the user's rolling window on the server, creates one cooldown event at the inclusive threshold, snapshots Turbo status on each log, and continues accepting logs during cooldown. The new Turbo settings screen saves bounded user-owned values through a validated RPC; dashboard/Home shows the rolling count and cooldown, and a newly triggered event produces an in-app warning. PGlite now covers settings authorization and bounds, rolling-window exclusion, threshold crossing, cooldown expiry, duplicate suppression, and logging during cooldown. Manual UI acceptance and applying the new migration to local Supabase remain outstanding; no hosted migrations were deployed.
+Phase 9 is implemented locally. Smoke logging evaluates the user's rolling window on the server, creates one cooldown event at the inclusive threshold, snapshots Turbo status on each log, and continues accepting logs during cooldown. The new Turbo settings screen saves bounded user-owned values through a validated RPC; dashboard/Home shows the rolling count and cooldown, and a newly triggered event produces an in-app warning. PGlite now covers settings authorization and bounds, rolling-window exclusion, threshold crossing, cooldown expiry, duplicate suppression, and logging during cooldown. All migrations through Turbo are now applied to local Supabase, confirmed with the local migration list on 2026-12-04. Manual UI acceptance remains outstanding; no hosted migrations were deployed.
 
 ### Tasks
 
@@ -484,6 +484,7 @@ Phase 9 is implemented locally. Smoke logging evaluates the user's rolling windo
   - [x] Test below, exactly at, and above threshold.
   - [x] Test events on both sides of the rolling-window boundary.
   - [x] Test repeated requests, cooldown expiry, and continued logging during cooldown.
+  - [x] Apply the Turbo settings migration to local Supabase; local migration history includes `20261203000900`.
   - [ ] Complete manual settings, Home status, and warning acceptance.
 
 ### Exit criteria
@@ -491,7 +492,8 @@ Phase 9 is implemented locally. Smoke logging evaluates the user's rolling windo
 - [x] Turbo logic is server-consistent and does not lose smoke logs.
 - [x] A Turbo warning never prevents honest tracking.
 - [x] The displayed active state is derived from the saved cooldown timestamp.
-- [ ] Manual UI acceptance is complete and the migration is applied to the local Supabase stack.
+- [x] Turbo settings migration is applied to the local Supabase stack.
+- [ ] Manual UI acceptance is complete.
 
 ## 14. Phase 10 — Expo Notifications and Client Setup
 

@@ -163,6 +163,12 @@ function DashboardContent({ userId }: { userId: string | null }) {
       title="Today"
       description="Record cigarettes honestly and see your current pattern."
     >
+      {userId ? (
+        <PaceTimerCard
+          lastSmokedAt={summary.data?.lastSmokedAt ?? null}
+          userId={userId}
+        />
+      ) : null}
       {isLoading ? <LoadingState label="Loading your dashboard" /> : null}
       {summary.isError ? (
         <ErrorState
@@ -505,12 +511,6 @@ function DashboardContent({ userId }: { userId: string | null }) {
               href="../coffee"
             />
           </Panel>
-          {userId ? (
-            <PaceTimerCard
-              lastSmokedAt={summary.data.lastSmokedAt}
-              userId={userId}
-            />
-          ) : null}
         </>
       ) : null}
 

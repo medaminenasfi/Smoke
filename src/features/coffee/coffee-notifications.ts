@@ -18,6 +18,7 @@ const LEGACY_PREFERENCE_KEY_PREFIX = 'coffee-notifications-enabled:';
 const ALERTED_KEY_PREFIX = 'coffee-notification-alerted:';
 const COFFEE_NOTIFICATION_TAG = 'coffee-mode';
 const TURBO_NOTIFICATION_TAG = 'turbo-mode';
+const SPACING_NOTIFICATION_TAG = 'cigarette-spacing';
 const alertedTimerDeadlines = new Set<string>();
 const notificationQueues = new Map<string, Promise<unknown>>();
 
@@ -165,6 +166,58 @@ export function scheduleTurboWarningNotification(
   });
 }
 
+export function synchronizePaceSpacingNotification(
+  userId: string,
+  deadline: Date | null,
+  intervalMinutes: 15 | 20,
+  enabled: boolean,
+): Promise<boolean> {
+  return queueUserNotificationUpdate(userId, async () => {
+    if (Platform.OS === 'web') return false;
+
+    const notifications = await getDeviceNotificationsForUser(userId);
+    const spacingNotifications = notifications.filter(
+      (notification) =>
+        notification.content.data?.feature === SPACING_NOTIFICATION_TAG,
+    );
+    if (!enabled || !deadline || deadline.getTime() <= Date.now()) {
+      await cancelNotifications(spacingNotifications);
+      return false;
+    }
+
+    const permission = await getDeviceNotificationPermission();
+    if (!shouldScheduleDeviceNotification(Platform.OS, enabled, permission)) {
+      await cancelNotifications(spacingNotifications);
+      return false;
+    }
+
+    const endsAt = deadline.toISOString();
+    const matching = spacingNotifications.filter(
+      (notification) => notification.content.data?.endsAt === endsAt,
+    );
+    const keepId = matching[0]?.identifier;
+    await cancelNotifications(
+      spacingNotifications.filter(
+        (notification) => notification.identifier !== keepId,
+      ),
+    );
+    if (keepId) return true;
+
+    await Notifications.scheduleNotificationAsync({
+      content: {
+        title: 'Spacing goal reached',
+        body: `Your ${intervalMinutes}-minute spacing reminder is ready.`,
+        data: { feature: SPACING_NOTIFICATION_TAG, userId, endsAt },
+      },
+      trigger: {
+        type: Notifications.SchedulableTriggerInputTypes.DATE,
+        date: deadline,
+      },
+    });
+    return true;
+  });
+}
+
 export function cancelDeviceNotificationsForUser(
   userId: string,
 ): Promise<void> {
@@ -271,7 +324,8 @@ async function getDeviceNotificationsForUser(userId: string) {
   return scheduled.filter(
     (notification) =>
       (notification.content.data?.feature === COFFEE_NOTIFICATION_TAG ||
-        notification.content.data?.feature === TURBO_NOTIFICATION_TAG) &&
+        notification.content.data?.feature === TURBO_NOTIFICATION_TAG ||
+        notification.content.data?.feature === SPACING_NOTIFICATION_TAG) &&
       notification.content.data?.userId === userId,
   );
 }

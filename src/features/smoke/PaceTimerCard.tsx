@@ -6,18 +6,15 @@ import { Ionicons } from '@expo/vector-icons';
 import { AppButton, AppText } from '@/components/common';
 import { spacing } from '@/styles/tokens';
 import { useAppColors } from '@/styles/useAppColors';
+import { synchronizePaceSpacingNotification } from '@/features/coffee/coffee-notifications';
+import { useDeviceNotificationPreference } from '@/features/coffee/use-device-notification-preference';
+import {
+  DEFAULT_PACE_PREFERENCE,
+  getPaceTimerProgress,
+  parsePacePreference,
+  type PacePreference,
+} from './pace-timer';
 
-type PacePreference = {
-  active: boolean;
-  intervalMinutes: 15 | 30;
-  startedAt: string | null;
-};
-
-const DEFAULT_PREFERENCE: PacePreference = {
-  active: false,
-  intervalMinutes: 15,
-  startedAt: null,
-};
 const PREFERENCE_KEY_PREFIX = 'cigarette-spacing:';
 
 export function PaceTimerCard({
@@ -28,9 +25,13 @@ export function PaceTimerCard({
   userId: string;
 }) {
   const colors = useAppColors();
+  const deviceAlerts = useDeviceNotificationPreference();
   const [preference, setPreference] = useState<PacePreference | null>(null);
-  const [now, setNow] = useState(Date.now());
+  const [now, setNow] = useState(() => new Date().getTime());
   const [error, setError] = useState<string | null>(null);
+  const [notificationError, setNotificationError] = useState<string | null>(
+    null,
+  );
 
   useEffect(() => {
     let isCurrent = true;
@@ -38,15 +39,15 @@ export function PaceTimerCard({
       .then((saved) => {
         if (!isCurrent) return;
         if (!saved) {
-          setPreference(DEFAULT_PREFERENCE);
+          setPreference(DEFAULT_PACE_PREFERENCE);
           return;
         }
         const parsed: unknown = JSON.parse(saved);
-        setPreference(parsePreference(parsed));
+        setPreference(parsePacePreference(parsed));
       })
       .catch(() => {
         if (isCurrent) {
-          setPreference(DEFAULT_PREFERENCE);
+          setPreference(DEFAULT_PACE_PREFERENCE);
           setError('Could not load the saved spacing timer setting.');
         }
       });
@@ -62,8 +63,47 @@ export function PaceTimerCard({
     return () => clearInterval(interval);
   }, [preference?.active]);
 
+  const timerProgress = getPaceTimerProgress(
+    preference ?? DEFAULT_PACE_PREFERENCE,
+    lastSmokedAt,
+    now,
+  );
+  const notificationDeadline = timerProgress.deadlineMs;
+
+  useEffect(() => {
+    if (!preference || deviceAlerts.isLoading || deviceAlerts.isError) {
+      return;
+    }
+
+    let isCurrent = true;
+    void synchronizePaceSpacingNotification(
+      userId,
+      notificationDeadline === null ? null : new Date(notificationDeadline),
+      preference.intervalMinutes,
+      deviceAlerts.enabled,
+    ).catch(() => {
+      if (isCurrent) {
+        setNotificationError(
+          'The timer is running, but its device reminder could not be scheduled.',
+        );
+      }
+    });
+
+    return () => {
+      isCurrent = false;
+    };
+  }, [
+    deviceAlerts.enabled,
+    deviceAlerts.isError,
+    deviceAlerts.isLoading,
+    notificationDeadline,
+    preference,
+    userId,
+  ]);
+
   const save = async (next: PacePreference) => {
     setError(null);
+    setNotificationError(null);
     try {
       await AsyncStorage.setItem(
         `${PREFERENCE_KEY_PREFIX}${userId}`,
@@ -77,21 +117,7 @@ export function PaceTimerCard({
 
   if (!preference) return null;
 
-  const latestSmokeTime = lastSmokedAt ? Date.parse(lastSmokedAt) : Number.NaN;
-  const activationTime = preference.startedAt
-    ? Date.parse(preference.startedAt)
-    : Number.NaN;
-  const baseline = Math.max(
-    Number.isFinite(latestSmokeTime) ? latestSmokeTime : 0,
-    Number.isFinite(activationTime) ? activationTime : 0,
-  );
-  const targetMs = preference.intervalMinutes * 60_000;
-  const remainingMs = preference.active
-    ? Math.max(0, baseline + targetMs - now)
-    : targetMs;
-  const elapsedRatio = preference.active
-    ? Math.min(1, Math.max(0, (now - baseline) / targetMs))
-    : 0;
+  const { elapsedRatio, remainingMs } = timerProgress;
   const remainingMinutes = Math.floor(remainingMs / 60_000);
   const remainingSeconds = Math.floor((remainingMs % 60_000) / 1000);
 
@@ -115,7 +141,7 @@ export function PaceTimerCard({
       </View>
 
       <View accessibilityRole="radiogroup" style={styles.choices}>
-        {([15, 30] as const).map((minutes) => {
+        {([15, 20] as const).map((minutes) => {
           const selected = preference.intervalMinutes === minutes;
           return (
             <Pressable
@@ -205,24 +231,36 @@ export function PaceTimerCard({
           {error}
         </AppText>
       ) : null}
+      {preference.active && !notificationError && deviceAlerts.isError ? (
+        <AppText style={{ color: colors.muted }}>
+          Could not check device alerts. The countdown will still work in Home.
+        </AppText>
+      ) : preference.active && !notificationError && deviceAlerts.isLoading ? (
+        <AppText style={{ color: colors.muted }}>
+          Checking device reminder settings…
+        </AppText>
+      ) : preference.active && !notificationError && !deviceAlerts.enabled ? (
+        <AppText style={{ color: colors.muted }}>
+          Turn on device alerts in Coffee Mode to get a phone reminder.
+        </AppText>
+      ) : preference.active &&
+        !notificationError &&
+        deviceAlerts.permission !== 'granted' ? (
+        <AppText style={{ color: colors.muted }}>
+          Allow notifications in device settings to get a phone reminder.
+        </AppText>
+      ) : preference.active ? (
+        <AppText style={{ color: colors.muted }}>
+          A phone reminder is scheduled for the end of this interval.
+        </AppText>
+      ) : null}
+      {notificationError ? (
+        <AppText accessibilityRole="alert" style={{ color: colors.danger }}>
+          {notificationError}
+        </AppText>
+      ) : null}
     </View>
   );
-}
-
-function parsePreference(value: unknown): PacePreference {
-  if (typeof value !== 'object' || value === null) {
-    return DEFAULT_PREFERENCE;
-  }
-  const record = value as Record<string, unknown>;
-  return {
-    active: record.active === true,
-    intervalMinutes: record.intervalMinutes === 30 ? 30 : 15,
-    startedAt:
-      typeof record.startedAt === 'string' &&
-      Number.isFinite(Date.parse(record.startedAt))
-        ? record.startedAt
-        : null,
-  };
 }
 
 const styles = StyleSheet.create({
